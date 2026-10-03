@@ -45,4 +45,4 @@ jobs:
       - name: Build container and test backend inside it
         run: |
           docker compose build
-          docker compose run --rm --no-deps -e APP_DATA_DIR=/tmp/nowhere-ci app python -m pytest -q
+          docker compose run --rm --no-deps -e APP_DATA_DIR=/tmp/nowhere-ci app python -m pytest backend/tests -q -p no:cacheprovider
