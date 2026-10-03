@@ -2,6 +2,8 @@
 import asyncio
 from datetime import date, datetime, timedelta, timezone
 from . import store
+from .races import capture_prediction
+from zoneinfo import ZoneInfo
 from .analytics import normalize, number
 from .garmin import adapter, GarminError, NoData
 
@@ -110,6 +112,9 @@ async def run(start: date, end: date, include_health=True, import_all=False):
                 value = await optional(client, name, args)
                 if value is not None:
                     store.put('live', 'extra', name, {'date': end.isoformat(), 'data': value})
+                    if name == 'get_race_predictions':
+                        local_date = datetime.now(ZoneInfo(store.setting('profile', {}).get('timezone', 'UTC'))).date().isoformat()
+                        capture_prediction(value, local_date)
             if include_health:
                 if import_all:
                     # MCP exposes daily health by date, without a history-discovery API.

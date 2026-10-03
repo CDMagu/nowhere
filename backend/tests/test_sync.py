@@ -71,3 +71,19 @@ def test_all_history_discovers_health_start_from_imported_records(db, monkeypatc
     assert fake.health_dates == ['2026-10-01','2026-10-02','2026-10-03']
     assert sync.state['health_start'] == '2026-10-01'
     assert sync.state['error'] is None
+
+
+def test_sync_captures_prediction_observation_not_historical_import_end(db, monkeypatch):
+    from zoneinfo import ZoneInfo
+    from datetime import datetime
+    class Predictions(Fake):
+        async def call(self, name, args=None):
+            if name == 'get_race_predictions':
+                return {'predictions': {'5K': {'time_seconds': 1500}}}
+            return await super().call(name, args)
+    install(monkeypatch, Predictions())
+    asyncio.run(sync.run(date(2026, 10, 1), date(2026, 10, 1), include_health=False))
+    snapshot = store.records('live', 'race_prediction')[0]
+    assert snapshot['date'] == datetime.now(ZoneInfo('UTC')).date().isoformat()
+    assert snapshot['date_basis'] == 'observed'
+    assert snapshot['times']['5k'] == 1500

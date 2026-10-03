@@ -1,3 +1,9 @@
+import {
+  measurements,
+  presets,
+  weightFactor,
+  heightFactor,
+} from "./measurements";
 import { useEffect, useState } from "react";
 import {
   Check,
@@ -34,6 +40,24 @@ export default function Settings({
   onSource: (s: Source) => void;
 }) {
   const [profile, setProfile] = useState<Profile>(status.profile);
+  const [timezones, setTimezones] = useState<string[]>(["UTC"]);
+  useEffect(() => {
+    const controller = new AbortController();
+    api<string[]>("/timezones", { signal: controller.signal })
+      .then(setTimezones)
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const prefs = measurements(profile);
+  const preset =
+    Object.entries(presets).find(([, value]) =>
+      Object.entries(value).every(
+        ([key, unit]) => prefs[key as keyof typeof prefs] === unit,
+      ),
+    )?.[0] ?? "custom";
+  const goalFactor = profile.units === "imperial" ? 1 / 1.609344 : 1;
+  const display = (value: number | null, factor: number) =>
+    value == null ? "" : Number((value * factor).toFixed(4));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -107,6 +131,22 @@ export default function Settings({
         <form onSubmit={save}>
           <div className="form-grid">
             <label>
+              Measurement preset
+              <select
+                value={preset}
+                onChange={(e) => {
+                  const chosen =
+                    presets[e.target.value as keyof typeof presets];
+                  if (chosen) setProfile({ ...profile, ...chosen });
+                }}
+              >
+                <option value="metric">Metric · kilometres, kilograms</option>
+                <option value="imperial">Imperial · miles, pounds</option>
+                <option value="uk">UK mixed · miles, stone</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            <label>
               First name
               <input
                 maxLength={60}
@@ -129,33 +169,43 @@ export default function Settings({
               />
             </label>
             <label>
-              Height (cm)
+              Height ({prefs.height_unit})
               <input
                 type="number"
-                min={30}
-                max={260}
-                step="0.1"
-                value={profile.height_cm ?? ""}
+                min={30 * heightFactor(prefs.height_unit)}
+                max={260 * heightFactor(prefs.height_unit)}
+                step="any"
+                value={display(
+                  profile.height_cm,
+                  heightFactor(prefs.height_unit),
+                )}
                 onChange={(e) =>
                   setProfile({
                     ...profile,
-                    height_cm: e.target.value ? Number(e.target.value) : null,
+                    height_cm: e.target.value
+                      ? Number(e.target.value) / heightFactor(prefs.height_unit)
+                      : null,
                   })
                 }
               />
             </label>
             <label>
-              Weight (kg)
+              Weight ({prefs.weight_unit})
               <input
                 type="number"
-                min={10}
-                max={500}
-                step="0.1"
-                value={profile.weight_kg ?? ""}
+                min={10 * weightFactor(prefs.weight_unit)}
+                max={500 * weightFactor(prefs.weight_unit)}
+                step="any"
+                value={display(
+                  profile.weight_kg,
+                  weightFactor(prefs.weight_unit),
+                )}
                 onChange={(e) =>
                   setProfile({
                     ...profile,
-                    weight_kg: e.target.value ? Number(e.target.value) : null,
+                    weight_kg: e.target.value
+                      ? Number(e.target.value) / weightFactor(prefs.weight_unit)
+                      : null,
                   })
                 }
               />
@@ -191,29 +241,108 @@ export default function Settings({
               </select>
             </label>
             <label>
+              Weight units
+              <select
+                aria-label="Weight units"
+                value={prefs.weight_unit}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    weight_unit: e.target.value as Profile["weight_unit"],
+                  })
+                }
+              >
+                <option value="kg">Kilograms (kg)</option>
+                <option value="lb">Pounds (lb)</option>
+                <option value="st">Stone (st, decimal)</option>
+              </select>
+            </label>
+            <label>
+              Height units
+              <select
+                aria-label="Height units"
+                value={prefs.height_unit}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    height_unit: e.target.value as Profile["height_unit"],
+                  })
+                }
+              >
+                <option value="cm">Centimetres (cm)</option>
+                <option value="in">Inches (in)</option>
+              </select>
+            </label>
+            <label>
+              Elevation units
+              <select
+                aria-label="Elevation units"
+                value={prefs.elevation_unit}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    elevation_unit: e.target.value as Profile["elevation_unit"],
+                  })
+                }
+              >
+                <option value="m">Metres (m)</option>
+                <option value="ft">Feet (ft)</option>
+              </select>
+            </label>
+            <label>
+              Speed units
+              <select
+                aria-label="Speed units"
+                value={prefs.speed_unit}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    speed_unit: e.target.value as Profile["speed_unit"],
+                  })
+                }
+              >
+                <option value="km/h">Kilometres per hour (km/h)</option>
+                <option value="mph">Miles per hour (mph)</option>
+                <option value="m/s">Metres per second (m/s)</option>
+              </select>
+            </label>
+            <label>
               Timezone
               <input
                 required
-                placeholder="e.g. America/New_York"
+                list="timezone-options"
+                placeholder="Search a city or region, e.g. Asia/Kolkata"
                 value={profile.timezone}
                 onChange={(e) =>
                   setProfile({ ...profile, timezone: e.target.value })
                 }
               />
             </label>
+            <datalist id="timezone-options">
+              {timezones.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone.replaceAll("_", " ")}
+                </option>
+              ))}
+            </datalist>
+            <p className="hint">
+              Search a city or region. Named timezones automatically follow
+              daylight-saving changes. Your timezone sets today and date
+              defaults; Garmin’s recorded local activity dates stay unchanged.
+            </p>
             <label>
-              Weekly running goal (km)
+              Weekly running goal ({profile.units === "imperial" ? "mi" : "km"})
               <input
                 required
                 type="number"
-                min={0.1}
-                max={500}
-                step="0.1"
-                value={profile.weekly_goal_km}
+                min={0.1 * goalFactor}
+                max={500 * goalFactor}
+                step="any"
+                value={display(profile.weekly_goal_km, goalFactor)}
                 onChange={(e) =>
                   setProfile({
                     ...profile,
-                    weekly_goal_km: Number(e.target.value),
+                    weekly_goal_km: Number(e.target.value) / goalFactor,
                   })
                 }
               />
@@ -221,8 +350,10 @@ export default function Settings({
           </div>
           <p className="hint">
             All model names are accepted. Metric availability comes from the
-            data Garmin returns. Body measurements remain in kg/cm; distance and
-            pace follow your preferred units.
+            data Garmin returns. Choose a preset or mix units to suit your
+            training. Stone uses decimals: 10.5 st means 10 stone 7 pounds.
+            Running dynamics retain standard cm/ms units; heart rate stays in
+            bpm and energy in kcal.
           </p>
           <button className="button primary" disabled={saving}>
             <Save size={16} />

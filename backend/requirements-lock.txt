@@ -44,3 +44,4 @@ ua-generator==2.1.6
 urllib3==2.8.0
 uvicorn==0.34.2
 pip==26.2.1
+tzdata==2026.5

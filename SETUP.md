@@ -60,7 +60,7 @@ If Garmin says you are rate limited or returns `429`, stop retrying and wait bef
 ## 6. Personalise and import
 
 1. In the browser, open **Settings**.
-2. Enter the profile information you want to use. Check your Garmin model name in Garmin Connect. Choose your local timezone, distance units and weekly running goal. Save the profile.
+2. Enter the profile information you want to use. Check your Garmin model name in Garmin Connect. Choose your local timezone and weekly running goal. Under **Measurement preset**, choose **Metric**, **Imperial** or **UK mixed**, or customise the distance/pace, weight, height, elevation and speed options. Body measurements and the running goal use your selected units. Save the profile.
 3. Click **Check connection**.
 4. Leave **Import all available history** checked for the first import, or uncheck it and choose **From**/**To** dates for a smaller import.
 5. Leave **Include daily health and recovery** checked if you want sleep, recovery and health trends. Daily health starts at the earliest imported activity or health record. For earlier health-only records, choose custom dates in a later import.
@@ -72,7 +72,17 @@ Missing values are normal when a device or account does not provide a measuremen
 
 ## 7. Explore your data
 
-Use Overview, Running, Football, Health & recovery and Activities to explore your records. Click an activity for details; load Garmin splits when available.
+Use Overview, Running, Race centre, Football, Health & recovery and Activities to explore your records. Click an activity for details; load Garmin splits when available.
+
+In **Race centre**, select 5K, 10K, Half marathon or Marathon to view Garmin
+predictions and their saved history. Sync regularly, or click **Refresh predictions** for a quick prediction-only update;
+older predictions cannot be recovered through the current MCP tool. Use **My
+Garmin** to set a finish-time goal or log an official race. Enter the event's
+standard distance and official finish time as `HH:MM:SS` (or `MM:SS`), then choose
+chip, gun or self-timed timing. You can link an imported Garmin run, but check its
+time against your official result. Saved races can be edited, deleted or exported.
+The race log and personal bests include all logged results regardless of the
+chart's date filter. The prediction chart follows the selected timeframe.
 
 In **Analysis**, select sports and metrics, filter by duration, and exclude sessions you do not want in that analysis. Use the date controls for daily, biweekly, monthly, six-month, yearly or all-time views. All-time views only include records you have imported.
 

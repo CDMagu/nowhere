@@ -13,10 +13,15 @@ Running is the main focus, with complementary football tracking, health and reco
 - Football distance, duration, heart rate, maximum speed, calories and training load. You can classify an activity as football locally.
 - Activity details, lap splits, heart-rate zones and comparisons of up to three sessions.
 - Sleep, HRV, resting heart rate, weight, recovery and other returned health measurements.
-- Garmin training status, VO₂ max, race predictions, personal records, lactate threshold and other performance metrics where supported.
+- Race centre for 5K, 10K, half marathon and marathon: saved Garmin prediction
+  trends, finish-time goals and target pace, official race logs, personal bests,
+  result comparisons, optional Garmin run links and CSV race-log exports.
+- Garmin training status, VO₂ max, personal records, lactate threshold and other performance metrics where supported.
 - Analysis with selectable sports and measurements, session exclusions, duration filters, trends, a training calendar, cumulative distance and weekday habits.
 - Daily, biweekly, monthly, six-month, yearly and all-time views, plus additional short periods.
-- Light, dark and system appearance; metric/imperial units; a personalised profile.
+- Compact metric explanations on hover, focus or tap; searchable worldwide timezones.
+- Light, dark and system appearance; Metric, Imperial and UK mixed presets, with custom distance/pace, weight,
+  height, elevation and speed units; a personalised profile.
 - CSV/JSON exports and a downloadable database backup.
 
 All Garmin model names are accepted. Available measurements depend on what your device, accessories and Garmin account actually record. A blank value means no measurement was returned; it does not automatically mean your watch lacks the feature. Unsupported optional metrics do not prevent other data from importing.
@@ -56,9 +61,19 @@ This is an independent project, not an official Garmin product. Garmin access an
 - Weekly charts follow calendar weeks; boundary weeks may be partial. Your running goal uses Monday through today in your chosen timezone.
 - Garmin's recorded local activity dates are preserved. Your profile timezone determines today and import defaults.
 - Biweekly means a rolling 14-day window. Monthly, six-month and yearly windows use calendar-month boundaries ending on your chosen date.
+- Race prediction history builds during sync or **Refresh predictions**; current MCP predictions cannot be
+  backfilled. Garmin-provided prediction dates are kept; undated estimates use
+  the observation date. One snapshot is kept per date, updated on repeat syncs.
+  Official race results are entered manually with standard event distance and
+  chip, gun or self-timed finish time. They stay local and are included in database
+  backups and JSON exports. Personal bests use the complete local race log.
 - All time means all **imported** history. Full-history activity import is paginated; daily health starts at the earliest imported activity or health record. Use a custom date range for earlier health-only history, which MCP cannot discover automatically.
 - The training calendar displays at most the latest 366 selected days; other analyses use the full selected period.
 - Fastest sessions compare whole-session average pace, not official segment records. Football sprint counts, possession and match events are not invented.
+- Weight supports kg, lb and decimal stone (10.5 st = 10 stone 7 lb). Height
+  supports cm/in, elevation m/ft, and speed km/h, mph or m/s. Raw Garmin payloads
+  and full-history exports retain their labelled original units; selected analysis
+  exports use your chosen units. Running dynamics retain standard cm/ms units.
 - Profile weight is a current manual value and does not rewrite historical weigh-ins. Cadence is shown as returned, without guessing whether it should be doubled.
 
 ## Developer setup

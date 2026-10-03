@@ -101,3 +101,34 @@ def test_all_history_default_and_explicit_opt_out(client, monkeypatch):
     client.get('/api/status')
     explicit = client.post('/api/sync', json={'import_all':True,'include_health':False}).json()
     assert explicit['import_all'] is True and explicit['start']=='1970-01-01'
+
+
+def test_custom_measurements_persist_and_reject_unknown_units(client):
+    profile = client.get('/api/status').json()['profile']
+    profile.update(units='imperial', weight_unit='st', height_unit='in',
+                   elevation_unit='ft', speed_unit='m/s', weight_kg=70, height_cm=175)
+    assert client.put('/api/profile', json=profile).status_code == 200
+    saved = client.get('/api/status').json()['profile']
+    for key in ['units', 'weight_unit', 'height_unit', 'elevation_unit', 'speed_unit', 'weight_kg', 'height_cm']:
+        assert saved[key] == profile[key]
+    for key in ['weight_unit', 'height_unit', 'elevation_unit', 'speed_unit']:
+        assert client.put('/api/profile', json={**profile, key: 'invalid-unit'}).status_code == 422
+
+
+def test_timezone_picker_lists_supported_global_zones(client):
+    zones = client.get('/api/timezones').json()
+    assert zones == sorted(set(zones))
+    for zone in ['UTC', 'Europe/Paris', 'Asia/Kolkata', 'Australia/Sydney', 'America/New_York', 'Pacific/Auckland', 'Africa/Nairobi']:
+        assert zone in zones
+        profile = client.get('/api/status').json()['profile']
+        assert client.put('/api/profile', json={**profile, 'timezone': zone}).status_code == 200
+
+
+def test_demo_export_does_not_include_personal_profile(client):
+    profile = client.get('/api/status').json()['profile']
+    client.put('/api/profile', json={**profile, 'first_name': 'Private fixture', 'weight_kg': 73, 'height_cm': 177})
+    demo = client.get('/api/export?source=demo&format=json').json()
+    assert demo['profile']['first_name'] == ''
+    assert demo['profile']['weight_kg'] is None
+    assert demo['profile']['height_cm'] is None
+    assert client.get('/api/export?source=live&format=json').json()['profile']['first_name'] == 'Private fixture'

@@ -1,3 +1,10 @@
+import { MetricInfo } from "./MetricInfo";
+import {
+  useMeasurements,
+  convertedMeasurement,
+  measurementUnit,
+} from "./measurements";
+import { useReducedMotion } from "./motion";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownRight,
@@ -52,7 +59,9 @@ export function Stat({
   const good = delta != null && (goodDown ? delta < 0 : delta > 0);
   return (
     <article className="stat">
-      <div className="stat-label">{name}</div>
+      <div className="stat-label">
+        <span>{name}</span> <MetricInfo metric={name} />
+      </div>
       <div className="stat-value">
         {value}
         <span>{unit}</span>
@@ -87,6 +96,7 @@ export function TrainingChart({
   imperial: boolean;
   football?: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
   const series = data.series.map((s) => ({
     ...s,
     running: s.running / (imperial ? 1.609344 : 1),
@@ -147,7 +157,9 @@ export function TrainingChart({
                 fill="var(--chart-running)"
                 radius={[5, 5, 0, 0]}
                 maxBarSize={30}
-                isAnimationActive={false}
+                isAnimationActive={!reducedMotion}
+                animationDuration={480}
+                animationEasing="ease-out"
               />
             )}
             <Bar
@@ -156,7 +168,9 @@ export function TrainingChart({
               fill="var(--chart-football)"
               radius={[5, 5, 0, 0]}
               maxBarSize={30}
-              isAnimationActive={false}
+              isAnimationActive={!reducedMotion}
+              animationDuration={480}
+              animationEasing="ease-out"
             />
           </BarChart>
         </ResponsiveContainer>
@@ -191,12 +205,15 @@ export function HealthChart({
   color?: string;
   unit?: string;
 }) {
+  const measurementPrefs = useMeasurements();
+  const reducedMotion = useReducedMotion();
+  unit = measurementUnit(metric, unit, measurementPrefs);
   const values = data.health.map((h) => ({
     date: h.date,
     value: present(h[metric])
       ? metric === "sleep_seconds"
         ? Number(h[metric]) / 3600
-        : h[metric]
+        : convertedMeasurement(metric, Number(h[metric]), measurementPrefs)
       : null,
   }));
   return (
@@ -204,7 +221,9 @@ export function HealthChart({
       <div className="card-heading">
         <div>
           <div className="eyebrow">RECOVERY TREND</div>
-          <h2>{title}</h2>
+          <h2>
+            {title} <MetricInfo metric={metric} />
+          </h2>
         </div>
         <span className="chart-unit">{unit}</span>
       </div>
@@ -247,7 +266,9 @@ export function HealthChart({
                 fillOpacity={0.08}
                 strokeWidth={2}
                 connectNulls={false}
-                isAnimationActive={false}
+                isAnimationActive={!reducedMotion}
+                animationDuration={480}
+                animationEasing="ease-out"
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -543,6 +564,7 @@ export function ActivityDetail({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const measurementPrefs = useMeasurements();
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -613,9 +635,26 @@ export function ActivityDetail({
             </div>
             {Object.entries(detailMetrics).map(([key, title]) => (
               <div key={key}>
-                <dt>{title}</dt>
+                <dt>
+                  {measurementUnit(
+                    key,
+                    title.split(" · ")[1] ?? "",
+                    measurementPrefs,
+                  )
+                    ? `${title.split(" · ")[0]} · ${measurementUnit(key, title.split(" · ")[1] ?? "", measurementPrefs)}`
+                    : title}
+                </dt>
                 <dd>
-                  {fmt(data.activity[key], key.includes("effect") ? 1 : 0)}
+                  {fmt(
+                    present(data.activity[key])
+                      ? convertedMeasurement(
+                          key,
+                          Number(data.activity[key]),
+                          measurementPrefs,
+                        )
+                      : null,
+                    key.includes("effect") || key.includes("speed") ? 1 : 0,
+                  )}
                 </dd>
               </div>
             ))}
@@ -735,6 +774,7 @@ export function Comparison({
   imperial: boolean;
   onClose: () => void;
 }) {
+  const measurementPrefs = useMeasurements();
   const rows: [string, (a: Activity) => string][] = [
     [
       "Distance",
@@ -744,7 +784,11 @@ export function Comparison({
     ["Duration", (a) => duration(a.duration_seconds)],
     ["Average pace", (a) => pace(a.pace_seconds_km, imperial)],
     ["Average HR", (a) => `${fmt(a.avg_hr_bpm)} bpm`],
-    ["Elevation", (a) => `${fmt(a.elevation_gain_meters)} m`],
+    [
+      "Elevation",
+      (a) =>
+        `${fmt(present(a.elevation_gain_meters) ? convertedMeasurement("elevation_gain_meters", a.elevation_gain_meters, measurementPrefs) : null)} ${measurementPrefs.elevation_unit}`,
+    ],
     ["Cadence", (a) => fmt(a.avg_cadence)],
     ["Power", (a) => `${fmt(a.avg_power_watts)} W`],
     ["Aerobic effect", (a) => fmt(a.training_effect, 1)],
@@ -792,6 +836,7 @@ export function JsonMetrics({
   value: unknown;
   depth?: number;
 }) {
+  const measurementPrefs = useMeasurements();
   if (value == null) return <span className="muted">Not recorded</span>;
   if (typeof value !== "object") return <span>{String(value)}</span>;
   if (depth > 5) return <pre>{JSON.stringify(value, null, 2)}</pre>;
@@ -802,7 +847,11 @@ export function JsonMetrics({
     <dl className="json-metrics">
       {entries.map(([key, v]) => (
         <div key={key}>
-          <dt>{label(key)}</dt>
+          <dt>
+            {measurementUnit(key, "", measurementPrefs)
+              ? `${label(key.replace(/_(kg|cm|meters|mps)$/, ""))} · ${measurementUnit(key, "", measurementPrefs)}`
+              : label(key)}
+          </dt>
           <dd>
             {typeof v === "object" && v !== null ? (
               <details>
@@ -813,6 +862,9 @@ export function JsonMetrics({
               </details>
             ) : v == null ? (
               "—"
+            ) : typeof v === "number" &&
+              measurementUnit(key, "", measurementPrefs) ? (
+              fmt(convertedMeasurement(key, v, measurementPrefs), 1)
             ) : (
               String(v)
             )}
@@ -1028,6 +1080,7 @@ export function RunTrends({
   data: Dashboard;
   imperial: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
   const runs = [...data.activities]
     .filter((a) => a.sport === "running")
     .sort((a, b) => a.start_time.localeCompare(b.start_time));
@@ -1101,7 +1154,9 @@ export function RunTrends({
                     fill="var(--chart-running)"
                     fillOpacity={0.05}
                     strokeWidth={2}
-                    isAnimationActive={false}
+                    isAnimationActive={!reducedMotion}
+                    animationDuration={480}
+                    animationEasing="ease-out"
                     connectNulls={false}
                   />
                 </AreaChart>

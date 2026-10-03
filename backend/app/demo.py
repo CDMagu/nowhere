@@ -2,10 +2,11 @@
 from datetime import date, timedelta
 import random
 from . import store
+from .races import capture_prediction
 from .analytics import normalize
 
 def seed(today: date):
-    if store.setting('demo_date') == today.isoformat() and store.setting('demo_version') == 2:
+    if store.setting('demo_date') == today.isoformat() and store.setting('demo_version') == 3:
         return
     with store.connect() as db:
         db.execute("DELETE FROM records WHERE source='demo'")
@@ -51,5 +52,14 @@ def seed(today: date):
     store.put('demo', 'devices', 'all', [{'device_name': 'Demo Garmin', 'manufacturer': 'Garmin', 'is_primary': True}])
     store.put('demo', 'extra', 'get_training_status', {'vo2_max_precise': 49.2, 'training_status': 'PRODUCTIVE', 'acute_load': 415, 'note': 'Illustrative demo values'})
     store.put('demo', 'extra', 'get_race_predictions', {'date': today.isoformat(), 'data': {'prediction_date': today.isoformat(), 'predictions': {'5K': {'time': '23:42'}, '10K': {'time': '49:18'}, 'half_marathon': {'time': '1:49:30'}, 'marathon': {'time': '3:58:12'}}}})
-    store.set_setting('demo_version', 2)
+    for week in range(17):
+        day = today - timedelta(days=week * 7)
+        capture_prediction({'prediction_date': day.isoformat(), 'predictions': {
+            '5K': {'time_seconds': 1422 + week * 8}, '10K': {'time_seconds': 2958 + week * 18},
+            'half_marathon': {'time_seconds': 6570 + week * 42}, 'marathon': {'time_seconds': 14292 + week * 90}}}, day.isoformat(), 'demo')
+    store.put('demo', 'official_race', 'demo-race-5k', {'id': 'demo-race-5k', 'name': 'Illustrative park 5K',
+        'race_date': (today - timedelta(days=14)).isoformat(), 'distance': '5k', 'time_seconds': 1475,
+        'timing': 'chip', 'location': 'Demo location', 'notes': 'Synthetic race result', 'activity_id': None})
+    store.put('demo', 'race_goal', '5k', {'distance': '5k', 'time_seconds': 1380})
+    store.set_setting('demo_version', 3)
     store.set_setting('demo_date', today.isoformat())

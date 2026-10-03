@@ -1,3 +1,10 @@
+import { MetricInfo } from "./MetricInfo";
+import {
+  useMeasurements,
+  convertedMeasurement,
+  measurementUnit,
+} from "./measurements";
+import { useReducedMotion } from "./motion";
 import { useMemo, useState } from "react";
 import {
   Area,
@@ -209,6 +216,8 @@ export default function Analysis({
   data: Dashboard;
   imperial: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
+  const measurementPrefs = useMeasurements();
   const [selected, setSelected] = useState<string[]>(() => {
     const v = saved<unknown>("nowhere-analysis-metrics", defaults);
     return Array.isArray(v)
@@ -264,17 +273,12 @@ export default function Analysis({
     if (key === "duration_seconds") return value / 60;
     if (key === "sleep_seconds") return value / 3600;
     if (key === "pace_seconds_km") return value / 60 / kmFactor;
-    if (key === "weight_kg") return imperial ? value * 2.2046226218 : value;
-    if (key === "elevation_gain_meters")
-      return imperial ? value * 3.280839895 : value;
-    return value;
+    return convertedMeasurement(key, value, measurementPrefs);
   }
   function metricUnit(key: string, fallback: string) {
     if (key === "distance_meters") return unit;
     if (key === "pace_seconds_km") return `min/${unit}`;
-    if (key === "weight_kg") return imperial ? "lb" : "kg";
-    if (key === "elevation_gain_meters") return imperial ? "ft" : "m";
-    return fallback;
+    return measurementUnit(key, fallback, measurementPrefs);
   }
   const totalDistance = activities
     .filter((a) => valid(a.distance_meters))
@@ -537,7 +541,9 @@ export default function Analysis({
           <div className="card-heading">
             <div>
               <div className="eyebrow">PROGRESS OVER TIME</div>
-              <h2>Cumulative distance</h2>
+              <h2>
+                Cumulative distance <MetricInfo metric="Cumulative distance" />
+              </h2>
             </div>
             <span>
               {distance(totalDistance, imperial)} {unit}
@@ -575,7 +581,9 @@ export default function Analysis({
                       stroke="var(--chart-running)"
                       fill="var(--chart-running)"
                       fillOpacity={0.12}
-                      isAnimationActive={false}
+                      isAnimationActive={!reducedMotion}
+                      animationDuration={480}
+                      animationEasing="ease-out"
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -604,7 +612,10 @@ export default function Analysis({
         <div className="card-heading">
           <div>
             <div className="eyebrow">CONSISTENCY</div>
-            <h2>Your training calendar</h2>
+            <h2>
+              Your training calendar{" "}
+              <MetricInfo metric="Your training calendar" />
+            </h2>
           </div>
           <span>{daily.size} active days in this period</span>
         </div>
@@ -668,7 +679,9 @@ export default function Analysis({
                     <div className="eyebrow">
                       {m.kind === "health" ? "DAILY HEALTH" : "PER SESSION"}
                     </div>
-                    <h2>{m.label}</h2>
+                    <h2>
+                      {m.label} <MetricInfo metric={m.key} />
+                    </h2>
                   </div>
                   <span className="analysis-average">
                     {average === null ? "—" : fmt(average, 1)}{" "}
@@ -718,7 +731,9 @@ export default function Analysis({
                             strokeWidth={2}
                             dot={values.length < 60}
                             connectNulls={false}
-                            isAnimationActive={false}
+                            isAnimationActive={!reducedMotion}
+                            animationDuration={480}
+                            animationEasing="ease-out"
                           />
                         </LineChart>
                       </ResponsiveContainer>
@@ -750,7 +765,10 @@ export default function Analysis({
             <div className="card-heading">
               <div>
                 <div className="eyebrow">RUNNING RELATIONSHIPS</div>
-                <h2>Pace and heart rate</h2>
+                <h2>
+                  Pace and heart rate{" "}
+                  <MetricInfo metric="Pace and heart rate" />
+                </h2>
               </div>
               <span>{pairs.length} paired sessions</span>
             </div>
@@ -792,7 +810,9 @@ export default function Analysis({
                       <Scatter
                         data={pairs}
                         fill="var(--chart-running)"
-                        isAnimationActive={false}
+                        isAnimationActive={!reducedMotion}
+                        animationDuration={480}
+                        animationEasing="ease-out"
                       />
                     </ScatterChart>
                   </ResponsiveContainer>
@@ -813,7 +833,9 @@ export default function Analysis({
         <div className="card-heading">
           <div>
             <div className="eyebrow">TRAINING HABITS</div>
-            <h2>When you train</h2>
+            <h2>
+              When you train <MetricInfo metric="When you train" />
+            </h2>
           </div>
         </div>
         <p className="analysis-note">
@@ -836,7 +858,9 @@ export default function Analysis({
                 name="Sessions"
                 fill="var(--chart-football)"
                 radius={[6, 6, 0, 0]}
-                isAnimationActive={false}
+                isAnimationActive={!reducedMotion}
+                animationDuration={480}
+                animationEasing="ease-out"
               />
             </BarChart>
           </ResponsiveContainer>

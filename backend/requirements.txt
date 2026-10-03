@@ -3,3 +3,4 @@ starlette==1.7.0
 uvicorn==0.34.2
 mcp==1.28.1
 python-dotenv==1.2.2
+tzdata==2026.5

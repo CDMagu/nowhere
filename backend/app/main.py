@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from dotenv import load_dotenv
 ENV_FILE = Path(__file__).resolve().parents[2] / '.env'
 if ENV_FILE.is_file() and not ENV_FILE.is_symlink():
@@ -21,6 +21,8 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from . import store, sync
+from .races import DISTANCES, prediction_history, capture_prediction
+from uuid import uuid4
 from .analytics import dashboard, normalize
 from .demo import seed
 from .garmin import ALLOWED, GarminError, adapter
@@ -62,6 +64,10 @@ class Profile(BaseModel):
     age: int | None = Field(default=None, ge=1, le=120)
     garmin_model: str = Field(default='', max_length=120)
     units: Literal['metric', 'imperial'] = 'metric'
+    weight_unit: Literal['kg', 'lb', 'st'] | None = None
+    height_unit: Literal['cm', 'in'] | None = None
+    elevation_unit: Literal['m', 'ft'] | None = None
+    speed_unit: Literal['km/h', 'mph', 'm/s'] | None = None
     timezone: str = 'UTC'
     weekly_goal_km: float = Field(default=30, gt=0, le=500)
 
@@ -79,6 +85,10 @@ class SyncRequest(BaseModel):
     end_date: date | None = None
     include_health: bool = True
     import_all: bool | None = None
+
+@app.get('/api/timezones')
+def timezones():
+    return sorted(available_timezones() | {'UTC'})
 
 @app.get('/api/status')
 def status():
@@ -198,8 +208,9 @@ def export(source: Source = 'live', format: Literal['csv', 'json'] = 'csv'):
         for activity in activities:
             activity['sport'] = overrides.get(activity['id'], activity['sport'])
     if format == 'json':
-        payload = {'version': 1, 'source': source, 'profile': store.setting('profile', DEFAULT_PROFILE),
-                   'activities': activities, 'health': store.records(source, 'health'), 'devices': store.get(source, 'devices', 'all'), 'extras': store.records(source, 'extra')}
+        payload = {'version': 1, 'source': source, 'profile': store.setting('profile', DEFAULT_PROFILE) if source == 'live' else {**DEFAULT_PROFILE, 'timezone': 'UTC'},
+                   'activities': activities, 'health': store.records(source, 'health'), 'devices': store.get(source, 'devices', 'all'), 'extras': store.records(source, 'extra'), 'race_predictions': store.records(source, 'race_prediction'),
+               'official_races': store.records(source, 'official_race'), 'race_goals': store.records(source, 'race_goal')}
         return Response(json.dumps(payload, indent=2), media_type='application/json', headers={'Content-Disposition': f'attachment; filename="nowhere-{source}.json"'})
     columns = ['id', 'name', 'type', 'sport', 'start_time', 'distance_meters', 'duration_seconds', 'pace_seconds_km', 'avg_hr_bpm', 'max_hr_bpm', 'calories', 'elevation_gain_meters', 'avg_cadence', 'avg_power_watts', 'training_load']
     out = io.StringIO(); writer = csv.DictWriter(out, fieldnames=columns, extrasaction='ignore'); writer.writeheader()
@@ -228,6 +239,96 @@ def backup():
 def healthcheck():
     return {'status': 'ok'}
 
+RaceDistance = Literal['5k', '10k', 'half', 'marathon']
+
+class RaceResult(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    race_date: date
+    distance: RaceDistance
+    time_seconds: int = Field(ge=60, le=172800)
+    timing: Literal['chip', 'gun', 'manual'] = 'chip'
+    location: str = Field(default='', max_length=120)
+    notes: str = Field(default='', max_length=2000)
+    activity_id: str | None = Field(default=None, max_length=180)
+
+class RaceGoal(BaseModel):
+    time_seconds: int = Field(ge=60, le=172800)
+
+@app.post('/api/race-predictions/refresh')
+async def refresh_race_predictions():
+    if sync.state['running'] or sync.operation_lock.locked():
+        raise HTTPException(409, 'A Garmin operation is already using the connection.')
+    try:
+        async with sync.operation_lock, adapter() as client:
+            value = await client.call('get_race_predictions')
+            snapshot = capture_prediction(value, today().isoformat())
+            if snapshot is None:
+                raise HTTPException(503, 'Garmin did not return usable race predictions. Your saved history is preserved.')
+            store.put('live', 'extra', 'get_race_predictions', {'date': today().isoformat(), 'data': value})
+            return snapshot
+    except GarminError as exc:
+        raise HTTPException(503, str(exc))
+
+@app.get('/api/races')
+def race_dashboard(source: Source = 'demo', start: date | None = None, end: date | None = None):
+    end = end or today()
+    if end > today() or end < date(1970, 1, 1) or (start and (start > end or start < date(1970, 1, 1))):
+        raise HTTPException(422, 'Choose a valid past date range.')
+    history, legacy = prediction_history(source)
+    eligible = [p for p in history if p['date'] <= end.isoformat()]
+    results = sorted(store.records(source, 'official_race'), key=lambda r: r['race_date'], reverse=True)
+    for result in results:
+        prior = [p for p in history if p['date'] <= result['race_date'] and p['times'].get(result['distance'])]
+        result['prediction'] = prior[-1] if prior else None
+    return {'history': [p for p in eligible if not start or p['date'] >= start.isoformat()],
+            'latest': eligible[-1] if eligible else legacy if legacy and not legacy['date'] and end == today() else None,
+            'latest_by_distance': {key: next((p for p in reversed(eligible) if p['times'].get(key)), None) for key in DISTANCES},
+            'results': results, 'goals': {g['distance']: g['time_seconds'] for g in store.records(source, 'race_goal')}}
+
+def validate_race(result: RaceResult):
+    if result.race_date > today() or result.race_date < date(1970, 1, 1):
+        raise HTTPException(422, 'Official results must have a past or current race date.')
+    if not result.name.strip():
+        raise HTTPException(422, 'Enter a race name.')
+    if result.activity_id:
+        activity = store.get('live', 'activity', result.activity_id)
+        overrides = store.setting('sport_overrides', {})
+        if not activity or overrides.get(result.activity_id, normalize(activity)['sport']) != 'running':
+            raise HTTPException(422, 'Link a running activity from your own imported history.')
+    return {**result.model_dump(mode='json'), 'name': result.name.strip(), 'location': result.location.strip()}
+
+@app.post('/api/races', status_code=201)
+def add_race(result: RaceResult):
+    payload = {**validate_race(result), 'id': str(uuid4())}
+    store.put('live', 'official_race', payload['id'], payload)
+    return payload
+
+@app.put('/api/races/{race_id}')
+def edit_race(race_id: str, result: RaceResult):
+    if not store.get('live', 'official_race', race_id):
+        raise HTTPException(404, 'Race result not found.')
+    payload = {**validate_race(result), 'id': race_id}
+    store.put('live', 'official_race', race_id, payload)
+    return payload
+
+@app.delete('/api/races/{race_id}', status_code=204)
+def delete_race(race_id: str):
+    with store.connect() as db:
+        cursor = db.execute("DELETE FROM records WHERE source='live' AND kind='official_race' AND id=?", (race_id,))
+        if not cursor.rowcount:
+            raise HTTPException(404, 'Race result not found.')
+
+@app.put('/api/race-goals/{distance}')
+def set_race_goal(distance: RaceDistance, goal: RaceGoal):
+    store.put('live', 'race_goal', distance, {'distance': distance, 'time_seconds': goal.time_seconds})
+    return {'distance': distance, 'time_seconds': goal.time_seconds}
+
+@app.delete('/api/race-goals/{distance}', status_code=204)
+def clear_race_goal(distance: RaceDistance):
+    with store.connect() as db:
+        db.execute("DELETE FROM records WHERE source='live' AND kind='race_goal' AND id=?", (distance,))
+
+
 DIST = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
 if DIST.exists():
     app.mount('/assets', StaticFiles(directory=DIST / 'assets'), name='assets')
@@ -239,3 +340,5 @@ if DIST.exists():
         if path == 'favicon.svg':
             return FileResponse(file)
         return FileResponse(DIST / 'index.html')
+
+

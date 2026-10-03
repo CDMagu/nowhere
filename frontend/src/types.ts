@@ -2,6 +2,7 @@ export type Source = "demo" | "live";
 export type Tab =
   | "overview"
   | "running"
+  | "races"
   | "football"
   | "recovery"
   | "activities"
@@ -14,6 +15,10 @@ export interface Profile {
   age: number | null;
   garmin_model: string;
   units: "metric" | "imperial";
+  weight_unit?: "kg" | "lb" | "st" | null;
+  height_unit?: "cm" | "in" | null;
+  elevation_unit?: "m" | "ft" | null;
+  speed_unit?: "km/h" | "mph" | "m/s" | null;
   timezone: string;
   weekly_goal_km: number;
 }
@@ -79,6 +84,7 @@ export interface Device {
   [key: string]: unknown;
 }
 export interface Dashboard {
+  timeframe: string;
   source: Source;
   start: string;
   end: string;

@@ -21,6 +21,7 @@ export async function api<T>(
     }
     throw new Error(message);
   }
+  if (r.status === 204) return undefined as T;
   return r.json();
 }
 export const present = (v: unknown): v is number =>
