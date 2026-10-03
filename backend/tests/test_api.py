@@ -1,0 +1,103 @@
+import sqlite3
+from datetime import date
+from backend.app import store
+from backend.app.analytics import normalize
+
+def test_demo_isolation_and_empty_live(client):
+    demo = client.get('/api/dashboard?source=demo').json()
+    live = client.get('/api/dashboard?source=live').json()
+    assert demo['summary']['sessions'] > 0
+    assert live['summary']['sessions'] == 0
+    assert not live['health'] and not live['devices']
+    assert all(a['id'].startswith('demo-') for a in demo['activities'])
+    assert client.get('/api/dashboard?source=invalid').status_code == 422
+    assert client.get('/api/dashboard?days=0').status_code == 422
+
+def test_profile_persists_and_validates_timezone(client):
+    profile = client.get('/api/status').json()['profile']
+    profile.update(first_name=' Sam ', garmin_model='Unknown model', height_cm=180, weight_kg=75, age=30, units='imperial')
+    assert client.put('/api/profile', json=profile).status_code == 200
+    saved = client.get('/api/status').json()['profile']
+    assert saved['first_name'] == 'Sam' and saved['garmin_model'] == 'Unknown model'
+    assert client.put('/api/profile', json={**profile, 'timezone': 'invalid/timezone'}).status_code == 422
+    assert client.put('/api/profile', json={**profile, 'weight_kg': -1}).status_code == 422
+
+def test_classification_and_detail_are_local(client):
+    today = client.get('/api/status').json()['today']
+    activity = normalize({'id': 42, 'type': 'cardio', 'name': 'Match', 'start_time': today+'T19:00:00', 'duration_seconds': 3600})
+    store.put('live', 'activity', 42, activity)
+    assert client.put('/api/activities/42/sport', json={'sport': 'football'}).status_code == 200
+    assert client.get('/api/dashboard?source=live&sport=football').json()['summary']['sessions'] == 1
+    assert client.get('/api/activities/42?source=live').json()['activity']['sport'] == 'football'
+    assert store.get('live', 'activity', 42)['type'] == 'cardio'
+    assert client.get('/api/activities/42?source=demo').status_code == 404
+
+def test_exports_formula_safety_and_backup(client):
+    store.put('live', 'activity', 1, normalize({'id': 1, 'name': '=HYPERLINK("malicious")', 'start_time': '2026-10-01', 'type': 'running'}))
+    csv = client.get('/api/export?source=live').text
+    assert "'=HYPERLINK" in csv
+    json_data = client.get('/api/export?source=live&format=json').json()
+    assert len(json_data['activities']) == 1
+    result = client.get('/api/backup')
+    assert result.content.startswith(b'SQLite format 3')
+    database = sqlite3.connect(':memory:'); database.deserialize(result.content)
+    assert database.execute("SELECT COUNT(*) FROM records WHERE source='live'").fetchone()[0] == 1
+    database.close()
+
+def test_local_security(client):
+    assert client.post('/api/connection', headers={'Origin': 'https://unrelated.example'}).status_code == 403
+    assert client.get('/api/status', headers={'Host': 'unrelated.example'}).status_code == 400
+    assert client.get('/api/status').headers['cache-control'] == 'no-store'
+
+def test_invalid_import_range(client):
+    assert client.post('/api/sync', json={'start_date':'2026-10-03', 'end_date':'2026-10-02'}).status_code == 422
+    assert client.post('/api/sync', json={'start_date':'2099-01-01'}).status_code == 422
+
+def test_daily_calendar_periods_and_real_all_time(client):
+    for ident, day in [(1,'2000-01-01'),(2,'2024-02-29'),(3,'2024-03-31')]:
+        store.put('live','activity',ident,normalize({'id':ident,'type':'running','start_time':day,'distance_meters':5000,'duration_seconds':1800}))
+    daily = client.get('/api/dashboard?source=live&timeframe=daily&end=2024-03-31').json()
+    assert daily['start'] == daily['end'] == '2024-03-31'
+    assert daily['summary']['sessions'] == 1
+    monthly = client.get('/api/dashboard?source=live&timeframe=monthly&end=2024-03-31').json()
+    assert monthly['start'] == '2024-03-01'
+    biweekly = client.get('/api/dashboard?source=live&timeframe=biweekly&end=2024-03-31').json()
+    assert biweekly['start'] == '2024-03-18'
+    all_time = client.get('/api/dashboard?source=live&timeframe=all&end=2024-03-31').json()
+    assert all_time['start'] == '2000-01-01'
+    assert all_time['summary']['sessions'] == 3
+    assert all(value is None for value in all_time['delta'].values())
+
+def test_metric_statuses_are_live_only(client):
+    store.set_setting('metric_statuses', {'get_running_tolerance': {'state':'unsupported','message':'This device does not support this metric.','checked_at':'2026-10-03T10:00:00Z'}})
+    assert client.get('/api/dashboard?source=demo').json()['metric_statuses'] == {}
+    assert client.get('/api/dashboard?source=live').json()['metric_statuses']['get_running_tolerance']['state'] == 'unsupported'
+
+def test_brand_migration_preserves_existing_database(db, monkeypatch):
+    old = db / 'stride.sqlite3'
+    with sqlite3.connect(old) as connection:
+        connection.execute('CREATE TABLE settings (key TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+        connection.execute('INSERT INTO settings VALUES (?,?)', ('profile','{"first_name":"Fixture"}'))
+    monkeypatch.setattr(store,'DB_PATH',db/'nowhere.sqlite3')
+    store.init()
+    assert store.setting('profile')['first_name'] == 'Fixture'
+    assert old.exists()
+
+def test_all_history_default_and_explicit_opt_out(client, monkeypatch):
+    from backend.app import sync
+    async def fake_run(*args, **kwargs):
+        sync.state['running'] = False
+    monkeypatch.setattr(sync, 'run', fake_run)
+    first = client.post('/api/sync', json={'include_health':False}).json()
+    assert first['import_all'] is True and first['start'] == '1970-01-01'
+    client.get('/api/status')
+    limited = client.post('/api/sync', json={'import_all':False,'include_health':False}).json()
+    assert limited['import_all'] is False
+    assert (date.fromisoformat(limited['end'])-date.fromisoformat(limited['start'])).days == 27
+    client.get('/api/status')
+    store.set_setting('last_activity_end', first['end'])
+    subsequent = client.post('/api/sync', json={'include_health':False}).json()
+    assert subsequent['import_all'] is False
+    client.get('/api/status')
+    explicit = client.post('/api/sync', json={'import_all':True,'include_health':False}).json()
+    assert explicit['import_all'] is True and explicit['start']=='1970-01-01'

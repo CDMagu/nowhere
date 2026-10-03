@@ -1,0 +1,110 @@
+# nowhere
+
+Your Garmin training, in perspective. **nowhere** is a personal dashboard that runs on your own computer and connects to your own Garmin Connect account.
+
+Running is the main focus, with complementary football tracking, health and recovery, and configurable personal analysis. Try the separate demo dataset before connecting your account. There is no shared account, hosted service or AI subscription to configure.
+
+**New to this? Start with [the step-by-step setup guide](SETUP.md).** It covers Windows, macOS and Linux using Docker, without needing to install Python or Node.js yourself.
+
+## What you can track
+
+- Training totals, weekly running goals, previous-period comparisons and session history.
+- Running distance, pace, heart rate, cadence, elevation, power, training load/effect and running dynamics when recorded.
+- Football distance, duration, heart rate, maximum speed, calories and training load. You can classify an activity as football locally.
+- Activity details, lap splits, heart-rate zones and comparisons of up to three sessions.
+- Sleep, HRV, resting heart rate, weight, recovery and other returned health measurements.
+- Garmin training status, VO₂ max, race predictions, personal records, lactate threshold and other performance metrics where supported.
+- Analysis with selectable sports and measurements, session exclusions, duration filters, trends, a training calendar, cumulative distance and weekday habits.
+- Daily, biweekly, monthly, six-month, yearly and all-time views, plus additional short periods.
+- Light, dark and system appearance; metric/imperial units; a personalised profile.
+- CSV/JSON exports and a downloadable database backup.
+
+All Garmin model names are accepted. Available measurements depend on what your device, accessories and Garmin account actually record. A blank value means no measurement was returned; it does not automatically mean your watch lacks the feature. Unsupported optional metrics do not prevent other data from importing.
+
+## Quick start
+
+Install and open [Docker Desktop](https://www.docker.com/products/docker-desktop/), download this repository and extract it, then open a terminal in the extracted folder:
+
+```sh
+docker compose up --build -d
+```
+
+Open **http://127.0.0.1:8000** to try demo data. Connect your own Garmin account from the terminal:
+
+```sh
+docker compose run --rm app python scripts/auth.py
+```
+
+Enter your credentials only in the terminal. Open **Settings** in the app, save your profile and timezone, check the connection, and import your history. Select **My Garmin** to view your data. The first setup defaults to importing all activity history.
+
+For detailed instructions, restarting, updating, troubleshooting and moving to another computer, see [SETUP.md](SETUP.md).
+
+## Your data and privacy
+
+Your imported records and saved Garmin sign-in tokens stay in the local `data/` folder. The app contacts Garmin through [Garmin MCP](https://github.com/Taxuspt/garmin_mcp) to retrieve your account's data. It has no application telemetry or automatic sharing service. Docker and package installers download software during setup; Garmin requires an internet connection when signing in or syncing.
+
+Use the app on a personal computer and keep its default local address. Remote hosting, shared-account access and exposing it to a network are not supported. Protect your computer account, keep backups private, and never upload `data/`, `.env`, tokens or screenshots containing your records to GitHub. Downloaded backups and exports contain personal information; they exclude Garmin sign-in tokens.
+
+Garmin passwords are not entered in the web app. Saved tokens allow future syncs without typing your password again. Do not share those tokens. To stop using the app, stop it and remove your own local data only if you no longer need it.
+
+This is an independent project, not an official Garmin product. Garmin access and metric availability can change. Use it for personal tracking; its charts and correlations are not medical advice. There is no warranty or guarantee of availability.
+
+## Understanding the numbers
+
+- Summary pace uses measured distance and duration; overview pace includes runs only. Summary heart rate is weighted by recorded duration.
+- Analysis means are per-record averages and labelled accordingly. Missing measurements remain blank rather than becoming zero.
+- Weekly charts follow calendar weeks; boundary weeks may be partial. Your running goal uses Monday through today in your chosen timezone.
+- Garmin's recorded local activity dates are preserved. Your profile timezone determines today and import defaults.
+- Biweekly means a rolling 14-day window. Monthly, six-month and yearly windows use calendar-month boundaries ending on your chosen date.
+- All time means all **imported** history. Full-history activity import is paginated; daily health starts at the earliest imported activity or health record. Use a custom date range for earlier health-only history, which MCP cannot discover automatically.
+- The training calendar displays at most the latest 366 selected days; other analyses use the full selected period.
+- Fastest sessions compare whole-session average pace, not official segment records. Football sprint counts, possession and match events are not invented.
+- Profile weight is a current manual value and does not rewrite historical weigh-ins. Cadence is shown as returned, without guessing whether it should be doubled.
+
+## Developer setup
+
+Run these commands from the repository root. Requirements: Python 3.13 and Node.js 22 or later.
+
+macOS/Linux:
+
+```sh
+python3.13 -m venv .venv-app
+source .venv-app/bin/activate
+python -m pip install -r backend/requirements-lock.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+python scripts/run.py
+```
+
+Windows PowerShell:
+
+```powershell
+py -3.13 -m venv .venv-app
+.\.venv-app\Scripts\python.exe -m pip install -r backend/requirements-lock.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+.\.venv-app\Scripts\python.exe scripts\run.py
+```
+
+Sign in separately with `python scripts/auth.py` (or the Windows environment's Python executable). Optional settings are documented in `.env.example`; you do not need to create `.env` for the default setup. Do not overwrite an existing `.env` or put credentials in a public file.
+
+For frontend development, run the backend and `npm --prefix frontend run dev` in separate terminals. The development server proxies API requests to the local backend.
+
+## Tests
+
+```sh
+.venv-app/bin/python -m pytest -q
+npm --prefix frontend run build
+cd frontend
+npx playwright install chromium
+cd ..
+npm --prefix frontend run test:e2e
+```
+
+On Windows, use `.\.venv-app\Scripts\python.exe` for Python commands. Browser tests use synthetic data and a separate local server. They do not connect to a real Garmin account.
+
+Dependency versions are locked. The Garmin MCP source is included at a fixed upstream revision with a dependency-version adjustment; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Review upgrades deliberately and rerun tests.
+
+## License and reporting
+
+The application is distributed under the [MIT license](LICENSE). Third-party components keep their own licenses and notices. For responsible vulnerability reporting, see [SECURITY.md](SECURITY.md). When reporting ordinary bugs, remove personal data and tokens from screenshots or logs.

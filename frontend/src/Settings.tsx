@@ -1,0 +1,557 @@
+import { useEffect, useState } from "react";
+import {
+  Check,
+  Download,
+  Plug,
+  RefreshCw,
+  Save,
+  Watch,
+  ShieldCheck,
+  Database,
+  ArrowRight,
+} from "lucide-react";
+import type { Dashboard, Profile, Source, Status } from "./types";
+import { api, dateLabel, fmt } from "./utils";
+
+export default function Settings({
+  status,
+  data,
+  source,
+  onProfile,
+  onSync,
+  onSource,
+}: {
+  status: Status;
+  data: Dashboard | null;
+  source: Source;
+  onProfile: () => Promise<void>;
+  onSync: (
+    start?: string,
+    end?: string,
+    health?: boolean,
+    importAll?: boolean,
+  ) => Promise<void>;
+  onSource: (s: Source) => void;
+}) {
+  const [profile, setProfile] = useState<Profile>(status.profile);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [start, setStart] = useState(() => {
+    const d = new Date(`${status.today}T12:00:00`);
+    d.setDate(d.getDate() - 27);
+    return d.toISOString().slice(0, 10);
+  });
+  const [end, setEnd] = useState(status.today);
+  const [importAll, setImportAll] = useState(!status.last_sync);
+  const [health, setHealth] = useState(true);
+  const [setup, setSetup] = useState<"docker" | "native">("docker");
+  useEffect(() => setProfile(status.profile), [JSON.stringify(status.profile)]);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await api("/profile", { method: "PUT", body: JSON.stringify(profile) });
+      await onProfile();
+      setMessage("Your profile has been saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function check() {
+    setChecking(true);
+    setError("");
+    setMessage("");
+    try {
+      await api("/connection", { method: "POST" });
+      setConnected(true);
+      setMessage("Connected to Garmin. You can now sync your history.");
+      await onProfile();
+    } catch (e) {
+      setError((e as Error).message);
+      setConnected(false);
+    } finally {
+      setChecking(false);
+    }
+  }
+  return (
+    <div className="settings-layout">
+      {error && (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div className="notice" role="status">
+          <Check size={17} />
+          {message}
+        </div>
+      )}
+      <section className="card">
+        <div className="card-heading">
+          <div>
+            <div className="eyebrow">MAKE IT YOURS</div>
+            <h2>Your athlete profile</h2>
+            <p>Personal details stay in your local database.</p>
+          </div>
+          <span className="feature-icon">
+            <ShieldCheck size={21} />
+          </span>
+        </div>
+        <form onSubmit={save}>
+          <div className="form-grid">
+            <label>
+              First name
+              <input
+                maxLength={60}
+                placeholder="Your first name"
+                value={profile.first_name}
+                onChange={(e) =>
+                  setProfile({ ...profile, first_name: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Garmin model
+              <input
+                maxLength={120}
+                placeholder="Enter your model from Garmin Connect"
+                value={profile.garmin_model}
+                onChange={(e) =>
+                  setProfile({ ...profile, garmin_model: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Height (cm)
+              <input
+                type="number"
+                min={30}
+                max={260}
+                step="0.1"
+                value={profile.height_cm ?? ""}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    height_cm: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Weight (kg)
+              <input
+                type="number"
+                min={10}
+                max={500}
+                step="0.1"
+                value={profile.weight_kg ?? ""}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    weight_kg: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Age
+              <input
+                type="number"
+                min={1}
+                max={120}
+                value={profile.age ?? ""}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    age: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Distance & pace units
+              <select
+                value={profile.units}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    units: e.target.value as Profile["units"],
+                  })
+                }
+              >
+                <option value="metric">Kilometres · min/km</option>
+                <option value="imperial">Miles · min/mi</option>
+              </select>
+            </label>
+            <label>
+              Timezone
+              <input
+                required
+                placeholder="e.g. America/New_York"
+                value={profile.timezone}
+                onChange={(e) =>
+                  setProfile({ ...profile, timezone: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Weekly running goal (km)
+              <input
+                required
+                type="number"
+                min={0.1}
+                max={500}
+                step="0.1"
+                value={profile.weekly_goal_km}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    weekly_goal_km: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+          </div>
+          <p className="hint">
+            All model names are accepted. Metric availability comes from the
+            data Garmin returns. Body measurements remain in kg/cm; distance and
+            pace follow your preferred units.
+          </p>
+          <button className="button primary" disabled={saving}>
+            <Save size={16} />
+            {saving ? "Saving…" : "Save profile"}
+          </button>
+        </form>
+      </section>
+      <section className="card connection-card">
+        <div className="card-heading">
+          <div>
+            <div className="eyebrow">BRING YOUR TRAINING HOME</div>
+            <h2>Connect Garmin</h2>
+            <p>One account. Read access. No AI subscription needed.</p>
+          </div>
+          <span className="feature-icon">
+            <Plug size={21} />
+          </span>
+        </div>
+        <div className="connection-state">
+          <span className={`status-dot ${connected ? "connected" : ""}`} />
+          <span>
+            {connected
+              ? "Connection verified"
+              : status.last_sync
+                ? "Previously synced · check connection to verify"
+                : "Ready for first connection"}
+          </span>
+          <button
+            className="button secondary"
+            disabled={checking || status.sync.running}
+            onClick={check}
+          >
+            <Plug size={15} />
+            {checking ? "Checking…" : "Check connection"}
+          </button>
+        </div>
+        <div className="segmented setup-toggle">
+          <button
+            className={setup === "docker" ? "active" : ""}
+            onClick={() => setSetup("docker")}
+          >
+            Docker setup
+          </button>
+          <button
+            className={setup === "native" ? "active" : ""}
+            onClick={() => setSetup("native")}
+          >
+            Native setup
+          </button>
+        </div>
+        <ol className="setup-steps">
+          <li>
+            <strong>Authenticate in your terminal</strong>
+            <p>Enter your Garmin email, password and MFA code when prompted.</p>
+            <code>
+              {setup === "docker"
+                ? "docker compose run --rm app python scripts/auth.py"
+                : "python scripts/auth.py"}
+            </code>
+            <small>
+              Native setup: activate your Python environment first. Full
+              installation steps are in README.md.
+            </small>
+          </li>
+          <li>
+            <strong>Check the connection</strong>
+            <p>
+              The app uses saved tokens. If your session expires, repeat
+              authentication.
+            </p>
+          </li>
+          <li>
+            <strong>Import your history</strong>
+            <p>
+              Import your full activity history, or choose a specific date
+              range.
+            </p>
+          </li>
+        </ol>
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={importAll}
+            disabled={status.sync.running}
+            onChange={(e) => setImportAll(e.target.checked)}
+          />
+          Import all available history
+        </label>
+        <p className="hint">
+          All history imports every available activity through the To date.
+          Daily health starts at your earliest imported activity or health
+          record; Garmin MCP cannot discover earlier health-only history
+          automatically. Choose custom dates to include earlier health records.
+          New accounts default to all history.
+        </p>
+        <div className="form-grid">
+          <label>
+            From
+            <input
+              type="date"
+              value={start}
+              disabled={importAll}
+              max={end}
+              required
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+          <label>
+            To
+            <input
+              type="date"
+              value={end}
+              min={importAll ? undefined : start}
+              max={status.today}
+              required
+              onChange={(e) => setEnd(e.target.value)}
+            />
+          </label>
+        </div>
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={health}
+            onChange={(e) => setHealth(e.target.checked)}
+          />
+          Include daily health and recovery
+        </label>
+        <p className="hint">
+          Health history requires several Garmin requests per day. Large imports
+          can take a while. Successful records are cached, and interrupted
+          activity imports resume on retry with the same dates.
+        </p>
+        <button
+          className="button primary"
+          disabled={
+            status.sync.running ||
+            (!importAll && !start) ||
+            !end ||
+            (!importAll && start > end) ||
+            end > status.today
+          }
+          onClick={async () => {
+            setError("");
+            try {
+              await onSync(
+                importAll ? undefined : start,
+                end,
+                health,
+                importAll,
+              );
+            } catch (e) {
+              setError((e as Error).message);
+            }
+          }}
+        >
+          <RefreshCw size={16} className={status.sync.running ? "spin" : ""} />
+          {status.sync.running
+            ? "Sync in progress…"
+            : importAll
+              ? "Import all history"
+              : "Sync selected dates"}
+        </button>
+        {status.last_sync && (
+          <p className="hint">
+            Last successful sync:{" "}
+            {new Date(status.last_sync).toLocaleString("en-GB", {
+              timeZone: profile.timezone,
+            })}
+          </p>
+        )}
+        {status.sync.error && (
+          <div className="alert" role="alert">
+            {status.sync.error}
+          </div>
+        )}
+        {status.sync.warnings.length > 0 && (
+          <details className="raw-details">
+            <summary>Sync warnings ({status.sync.warnings.length})</summary>
+            <ul>
+              {status.sync.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+      {data && Object.keys(data.metric_statuses || {}).length > 0 && (
+        <section className="card">
+          <div className="card-heading">
+            <div>
+              <div className="eyebrow">OPTIONAL GARMIN METRICS</div>
+              <h2>Metric availability & connection results</h2>
+            </div>
+          </div>
+          <p className="hint">
+            Unsupported and unrecorded metrics are informational. Only
+            authentication failures require signing in again. Results reflect
+            the most recent request, rather than all device capabilities.
+          </p>
+          <div className="metric-status-list">
+            {Object.entries(data.metric_statuses).map(([name, result]) => (
+              <div key={name}>
+                <strong>
+                  {name.replace(/^get_/, "").replaceAll("_", " ")}
+                </strong>
+                <span className="metric-status">
+                  {result.state.replaceAll("_", " ")}
+                </span>
+                <p>{result.message}</p>
+                <small>
+                  Checked {new Date(result.checked_at).toLocaleString()}
+                </small>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="card">
+        <div className="card-heading">
+          <div>
+            <div className="eyebrow">BUILT AROUND YOUR DEVICE</div>
+            <h2>Devices & metric coverage</h2>
+            <p>Availability is observed across your imported activities.</p>
+          </div>
+          <span className="feature-icon">
+            <Watch size={21} />
+          </span>
+        </div>
+        {data?.devices.length ? (
+          <div className="device-list">
+            {data.devices.map((d, i) => (
+              <div className="device" key={i}>
+                <Watch size={25} />
+                <div>
+                  <strong>{d.device_name || d.model || "Garmin device"}</strong>
+                  <small>
+                    {source === "demo"
+                      ? "Illustrative device"
+                      : d.is_primary
+                        ? "Primary Garmin device"
+                        : "Connected Garmin device"}
+                  </small>
+                </div>
+                {d.last_sync_time && (
+                  <small>Device sync: {dateLabel(d.last_sync_time)}</small>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="hint">
+            Your devices appear after a connection check or sync. Unknown and
+            older models are supported through available data.
+          </p>
+        )}
+        <div className="coverage-list">
+          {data?.capabilities.map((c) => (
+            <div key={c.key}>
+              <span>{c.label}</span>
+              <span
+                className={`coverage-badge ${c.state === "available" ? "available" : ""}`}
+              >
+                {c.state === "available"
+                  ? `${fmt(c.count)} recorded`
+                  : "Not observed"}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="hint">
+          “Not observed” can mean unsupported, disabled, accessory-dependent or
+          absent from imported history. We do not infer support from a model
+          name alone.
+        </p>
+      </section>
+      <section className="card">
+        <div className="card-heading">
+          <div>
+            <div className="eyebrow">YOUR DATA, YOUR CHOICE</div>
+            <h2>Data & portability</h2>
+          </div>
+          <span className="feature-icon">
+            <Database size={21} />
+          </span>
+        </div>
+        <div className="data-source">
+          <div>
+            <strong>
+              {source === "demo"
+                ? "Exploring demo data"
+                : "Viewing your Garmin data"}
+            </strong>
+            <p>Demo records and Garmin records are stored separately.</p>
+          </div>
+          <button
+            className="button secondary"
+            onClick={() => onSource(source === "demo" ? "live" : "demo")}
+          >
+            Use {source === "demo" ? "Garmin" : "demo"} data
+            <ArrowRight size={15} />
+          </button>
+        </div>
+        <div className="export-actions">
+          <a
+            className="button secondary"
+            href={`/api/export?source=${source}&format=csv`}
+          >
+            <Download size={16} />
+            Export activities · CSV
+          </a>
+          <a
+            className="button secondary"
+            href={`/api/export?source=${source}&format=json`}
+          >
+            <Download size={16} />
+            Export dataset · JSON
+          </a>
+          <a className="button secondary" href="/api/backup">
+            <Database size={16} />
+            Download database backup
+          </a>
+        </div>
+        <p className="hint">
+          The database backup includes your profile, cached datasets and local
+          classifications. Garmin authentication tokens are separate;
+          authenticate again when moving to a new machine. See README.md for
+          restore instructions.
+        </p>
+      </section>
+    </div>
+  );
+}

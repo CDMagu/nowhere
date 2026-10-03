@@ -1,0 +1,3 @@
+-r requirements.txt
+# Locally patched pinned upstream; see vendor/garmin_mcp/PATCHES.md.
+./vendor/garmin_mcp

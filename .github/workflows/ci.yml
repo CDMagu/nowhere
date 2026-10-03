@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Check publication files
+        run: python scripts/check_release.py
+      - name: Install locked dependencies
+        run: |
+          python -m venv .venv-app
+          .venv-app/bin/python -m pip install -r backend/requirements-lock.txt
+          .venv-app/bin/python -m pip check
+          npm --prefix frontend ci
+      - name: Test backend
+        run: .venv-app/bin/python -m pytest -q
+      - name: Build frontend
+        run: npm --prefix frontend run build
+      - name: Install browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Test browser journeys with synthetic data
+        run: npm --prefix frontend run test:e2e
+      - name: Validate container configuration
+        run: docker compose config --quiet
+      - name: Build container and test backend inside it
+        run: |
+          docker compose build
+          docker compose run --rm --no-deps -e APP_DATA_DIR=/tmp/nowhere-ci app python -m pytest -q

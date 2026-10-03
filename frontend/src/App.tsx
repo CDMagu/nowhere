@@ -1,0 +1,907 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Activity as ActivityIcon,
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  CircleHelp,
+  Footprints,
+  Heart,
+  LayoutDashboard,
+  List,
+  RefreshCw,
+  Settings as SettingsIcon,
+  TrendingUp,
+  Watch,
+  Zap,
+} from "lucide-react";
+import type { Activity, Dashboard, Source, Status, Tab } from "./types";
+import {
+  api,
+  average,
+  dateLabel,
+  distance,
+  duration,
+  fmt,
+  pace,
+  present,
+} from "./utils";
+import {
+  ActivityDetail,
+  ActivityTable,
+  Comparison,
+  Empty,
+  JsonMetrics,
+  Recovery,
+  Performance,
+  RunTrends,
+  Stat,
+  TrainingChart,
+} from "./components";
+import Settings from "./Settings";
+import Analysis from "./Analysis";
+import ThemeControl from "./ThemeControl";
+
+const tabs: { id: Tab; label: string; icon: typeof ActivityIcon }[] = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "running", label: "Running", icon: Footprints },
+  { id: "football", label: "Football", icon: ActivityIcon },
+  { id: "recovery", label: "Health & recovery", icon: Heart },
+  { id: "activities", label: "Activities", icon: List },
+  { id: "analysis", label: "Analysis", icon: TrendingUp },
+  { id: "settings", label: "Settings", icon: SettingsIcon },
+];
+const titles: Record<Tab, [string, string]> = {
+  overview: [
+    "Your effort. In perspective.",
+    "A clearer view of your training, one day at a time.",
+  ],
+  running: [
+    "Find your running rhythm.",
+    "From easy miles to big efforts. See how it all adds up.",
+  ],
+  football: [
+    "From the road to the pitch.",
+    "A complementary view of your football training.",
+  ],
+  recovery: [
+    "The other half of training.",
+    "Sleep, recovery and health, alongside your effort.",
+  ],
+  activities: [
+    "A record of showing up.",
+    "Explore your sessions and compare the details.",
+  ],
+  analysis: [
+    "Your training, explored.",
+    "Choose the data that matters. Discover patterns across your training and recovery.",
+  ],
+  settings: [
+    "Make nowhere yours.",
+    "Your profile, Garmin connection and data preferences.",
+  ],
+};
+export default function App() {
+  const [tab, setTab] = useState<Tab>("overview");
+  const [source, setSourceState] = useState<Source>(() =>
+    (localStorage.getItem("nowhere-source") ||
+      localStorage.getItem("stride-source")) === "live"
+      ? "live"
+      : "demo",
+  );
+  const [days, setDays] = useState("28");
+  const [end, setEnd] = useState("");
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [comparison, setComparison] = useState<Activity[] | null>(null);
+  const [version, setVersion] = useState(0);
+  const [toast, setToast] = useState("");
+  const refreshStatus = useCallback(async () => {
+    setStatus(await api<Status>("/status"));
+  }, []);
+  useEffect(() => {
+    refreshStatus().catch((e) => {
+      setError(e.message);
+      setLoading(false);
+    });
+    const timer = setInterval(() => refreshStatus().catch(() => {}), 3000);
+    return () => clearInterval(timer);
+  }, [refreshStatus]);
+  const running = status?.sync.running;
+  useEffect(() => {
+    if (running === false) setVersion((v) => v + 1);
+  }, [running]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const sport =
+    tab === "running" ? "running" : tab === "football" ? "football" : "all";
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setLoading(true);
+    setError("");
+    api<Dashboard>(
+      `/dashboard?source=${source}&${/^\d+$/.test(days) ? `days=${days}` : `timeframe=${days}`}&sport=${sport}${end ? `&end=${end}` : ""}`,
+      { signal: ctrl.signal },
+    )
+      .then((d) => {
+        setData(d);
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (e.name !== "AbortError") {
+          setError(e.message);
+          setLoading(false);
+        }
+      });
+    return () => ctrl.abort();
+  }, [source, days, sport, end, version]);
+  function setSource(s: Source) {
+    setSourceState(s);
+    localStorage.setItem("nowhere-source", s);
+    setDetail(null);
+    setComparison(null);
+  }
+  async function startSync(
+    start?: string,
+    finish?: string,
+    health = true,
+    importAll?: boolean,
+  ) {
+    await api("/sync", {
+      method: "POST",
+      body: JSON.stringify({
+        start_date: start || null,
+        end_date: finish || null,
+        include_health: health,
+        import_all: importAll ?? null,
+      }),
+    });
+    setSource("live");
+    await refreshStatus();
+    setToast("Garmin sync started. Your dashboard updates when it finishes.");
+  }
+  const imperial = status?.profile.units === "imperial";
+  const unit = imperial ? "mi" : "km";
+  const name =
+    status?.profile.first_name || (source === "demo" ? "Alex" : "athlete");
+  const health = data?.health.at(-1);
+  const goal = status?.profile.weekly_goal_km || 30;
+  const goalProgress = Math.min(
+    100,
+    ((data?.week_distance_km || 0) / goal) * 100,
+  );
+  const summary = data?.summary;
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a
+          className="brand"
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            setTab("overview");
+          }}
+          aria-label="nowhere overview"
+        >
+          <span className="brand-mark">
+            <i />
+            <i />
+          </span>
+          nowhere<span className="brand-period">.</span>
+        </a>
+        <div className="sidebar-caption">YOUR PERSONAL TRAINING SPACE</div>
+        <nav aria-label="Main navigation">
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              className={`nav-item ${tab === id ? "active" : ""}`}
+              onClick={() => {
+                setTab(id);
+                setDetail(null);
+                setComparison(null);
+              }}
+              aria-current={tab === id ? "page" : undefined}
+              aria-label={label}
+            >
+              <Icon size={19} />
+              <span>{label}</span>
+              {id === tab && <i />}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="local-note">
+            <ShieldIcon />
+            <div>
+              <strong>Personal by design</strong>
+              <span>Your data stays on this machine.</span>
+            </div>
+          </div>
+          <button
+            className="sidebar-profile"
+            onClick={() => setTab("settings")}
+          >
+            <span className="avatar">{name.slice(0, 1).toUpperCase()}</span>
+            <span>
+              <strong>{name}</strong>
+              <small>
+                {status?.profile.garmin_model || "Your Garmin journey"}
+              </small>
+            </span>
+            <SettingsIcon size={16} />
+          </button>
+        </div>
+      </aside>
+      <main>
+        <header className="topbar">
+          <div className="breadcrumb">
+            Your workspace <span>/</span>{" "}
+            <strong>{tabs.find((t) => t.id === tab)?.label}</strong>
+          </div>
+          <div className="topbar-actions">
+            <ThemeControl />
+            <span className="local-pill">
+              <span className="status-dot connected" />
+              Local workspace
+            </span>
+            <button
+              className="icon-button"
+              aria-label="Setup and help"
+              onClick={() => setTab("settings")}
+            >
+              <CircleHelp size={19} />
+            </button>
+            <button
+              className="avatar small"
+              onClick={() => setTab("settings")}
+              aria-label="Edit profile"
+            >
+              {name.slice(0, 1).toUpperCase()}
+            </button>
+          </div>
+        </header>
+        <div className="page-content">
+          <div className="welcome-row">
+            <span className="eyebrow">
+              {tab === "overview"
+                ? `WELCOME BACK, ${name.toUpperCase()}`
+                : "YOUR GARMIN JOURNEY"}
+            </span>
+            <span className="today">
+              <CalendarDays size={14} />
+              {status
+                ? dateLabel(status.today, true)
+                : "Your training dashboard"}
+            </span>
+          </div>
+          <div className="page-heading">
+            <div>
+              <h1>{titles[tab][0]}</h1>
+              <p>{titles[tab][1]}</p>
+            </div>
+            <button
+              className="button primary"
+              onClick={() => {
+                if (source === "demo") {
+                  setTab("settings");
+                  setToast(
+                    "Authenticate and check your Garmin connection to get started.",
+                  );
+                } else startSync().catch((e) => setError(e.message));
+              }}
+              disabled={!!status?.sync.running}
+            >
+              <RefreshCw
+                size={16}
+                className={status?.sync.running ? "spin" : ""}
+              />
+              {status?.sync.running
+                ? "Syncing…"
+                : source === "demo"
+                  ? "Connect Garmin"
+                  : "Sync Garmin"}
+            </button>
+          </div>
+          <div className="filter-row">
+            <div className="segmented" aria-label="Data source">
+              <button
+                className={source === "demo" ? "active" : ""}
+                onClick={() => setSource("demo")}
+              >
+                Demo data
+              </button>
+              <button
+                className={source === "live" ? "active" : ""}
+                onClick={() => setSource("live")}
+              >
+                My Garmin
+              </button>
+            </div>
+            {tab !== "settings" && (
+              <div className="date-filters">
+                <label className="range-select">
+                  <CalendarDays size={15} />
+                  <select
+                    aria-label="Date range"
+                    value={days}
+                    onChange={(e) => setDays(e.target.value)}
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="7">Last 7 days</option>
+                    <option value="biweekly">Biweekly · 14 days</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="28">Last 4 weeks</option>
+                    <option value="90">Last 3 months</option>
+                    <option value="six_months">Last 6 months</option>
+                    <option value="year">Last year</option>
+                    <option value="all">All time · imported history</option>
+                  </select>
+                  <ChevronDown size={14} />
+                </label>
+                <label className="end-date">
+                  <span>Ending</span>
+                  <input
+                    aria-label="Period end date"
+                    type="date"
+                    value={end || status?.today || ""}
+                    max={status?.today}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+          {source === "demo" && (
+            <div className="demo-banner">
+              <span>
+                <span className="demo-tag">DEMO</span> A preview of what’s
+                possible. These are illustrative stats.
+              </span>
+              <button onClick={() => setTab("settings")}>
+                Make it yours
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
+          {status?.sync.running && (
+            <div className="sync-banner" role="status">
+              <RefreshCw size={17} className="spin" />
+              <div>
+                <strong>{status.sync.phase}</strong>
+                <span>
+                  {status.sync.imported} activity records imported
+                  {status.sync.total > 0
+                    ? ` · ${status.sync.completed} / ${status.sync.total} processed`
+                    : ""}
+                </span>
+              </div>
+            </div>
+          )}
+          {error && (
+            <div className="alert" role="alert">
+              {error}
+              <button
+                className="button secondary"
+                onClick={() => {
+                  refreshStatus().catch(() => {});
+                  setVersion((v) => v + 1);
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {loading && (
+            <div className="loading-line" role="status">
+              Loading your training data…
+            </div>
+          )}
+          {status?.sync.error && tab !== "settings" && source === "live" && (
+            <div className="alert">
+              {status.sync.error}
+              <button
+                className="text-button"
+                onClick={() => setTab("settings")}
+              >
+                Connection settings
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
+          {tab === "settings" && status ? (
+            <Settings
+              status={status}
+              data={data}
+              source={source}
+              onProfile={async () => {
+                await refreshStatus();
+                setVersion((v) => v + 1);
+              }}
+              onSync={startSync}
+              onSource={setSource}
+            />
+          ) : (
+            data &&
+            !loading && (
+              <>
+                {source === "live" &&
+                  data.activities.length === 0 &&
+                  tab !== "recovery" && (
+                    <section className="card">
+                      <Empty
+                        title="Your next chapter starts here"
+                        text="Connect Garmin and import your history, or choose a period containing recorded activities."
+                        action={
+                          <button
+                            className="button primary"
+                            onClick={() => setTab("settings")}
+                          >
+                            Set up Garmin
+                            <ArrowRight size={15} />
+                          </button>
+                        }
+                      />
+                    </section>
+                  )}
+                {(tab === "overview" ||
+                  tab === "running" ||
+                  tab === "football") &&
+                  summary && (
+                    <>
+                      <div className="stats-grid">
+                        <Stat
+                          name={
+                            tab === "football"
+                              ? "Distance covered"
+                              : "Total distance"
+                          }
+                          value={distance(summary.distance_meters, imperial)}
+                          unit={unit}
+                          delta={data.delta.distance_meters}
+                          foot="No measured distance in this period"
+                        />
+                        <Stat
+                          name="Time in motion"
+                          value={duration(summary.duration_seconds)}
+                          delta={data.delta.duration_seconds}
+                        />
+                        {tab === "football" ? (
+                          <Stat
+                            name="Average heart rate"
+                            value={fmt(summary.avg_hr_bpm)}
+                            unit="bpm"
+                            foot="Weighted by session duration"
+                          />
+                        ) : (
+                          <Stat
+                            name={
+                              tab === "overview"
+                                ? "Running pace"
+                                : "Average pace"
+                            }
+                            value={pace(
+                              tab === "overview"
+                                ? data.running.pace_seconds_km
+                                : summary.pace_seconds_km,
+                              imperial,
+                            )}
+                            unit={`/${unit}`}
+                            delta={
+                              tab === "running"
+                                ? data.delta.pace_seconds_km
+                                : null
+                            }
+                            goodDown
+                            foot="Total running time ÷ distance"
+                          />
+                        )}
+                        <Stat
+                          name={
+                            tab === "football"
+                              ? "Football sessions"
+                              : "Sessions completed"
+                          }
+                          value={fmt(summary.sessions)}
+                          delta={data.delta.sessions}
+                        />
+                      </div>
+                      <div className="dashboard-grid">
+                        <TrainingChart
+                          data={data}
+                          imperial={imperial}
+                          football={tab === "football"}
+                        />
+                        <section className="goal-card">
+                          <div className="eyebrow">
+                            {tab === "football"
+                              ? "YOUR FOOTBALL WEEK"
+                              : "A LITTLE FURTHER, EVERY WEEK"}
+                          </div>
+                          <h2>
+                            {tab === "football"
+                              ? "Bring your whole game."
+                              : "Keep your momentum."}
+                          </h2>
+                          <p>
+                            {tab === "football"
+                              ? "See your football effort alongside the miles. Every session is part of your training story."
+                              : "Small, consistent efforts build something bigger. Here’s your running goal this week."}
+                          </p>
+                          {tab === "football" ? (
+                            <div className="football-art" aria-hidden="true">
+                              <div className="pitch">
+                                <div />
+                                <span>⚽</span>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div
+                                className="goal-circle"
+                                style={
+                                  {
+                                    "--progress": `${goalProgress * 3.6}deg`,
+                                  } as React.CSSProperties
+                                }
+                              >
+                                <div>
+                                  <strong>
+                                    {Math.round(goalProgress)}
+                                    <small>%</small>
+                                  </strong>
+                                  <span>of weekly goal</span>
+                                </div>
+                              </div>
+                              <div className="goal-distance">
+                                <strong>
+                                  {distance(
+                                    (data.week_distance_km || 0) * 1000,
+                                    imperial,
+                                  )}
+                                </strong>
+                                <span>
+                                  {" "}
+                                  / {distance(goal * 1000, imperial)} {unit}
+                                </span>
+                              </div>
+                              <div className="goal-subtitle">
+                                Monday to today ·{" "}
+                                {goalProgress >= 100
+                                  ? "Goal reached. Nicely done."
+                                  : "One run at a time."}
+                              </div>
+                            </>
+                          )}
+                          <button
+                            onClick={() =>
+                              setTab(
+                                tab === "football" ? "activities" : "settings",
+                              )
+                            }
+                          >
+                            {tab === "football"
+                              ? "Explore your sessions"
+                              : "Edit your goal"}
+                            <ArrowRight size={15} />
+                          </button>
+                        </section>
+                      </div>
+                      {tab === "overview" && (
+                        <section className="recovery-strip">
+                          <div className="recovery-intro">
+                            <span className="feature-icon">
+                              <Heart size={20} />
+                            </span>
+                            <div>
+                              <strong>Beyond the workout</strong>
+                              <span>
+                                {health
+                                  ? `Latest recorded day · ${dateLabel(health.date)}`
+                                  : "Your health & recovery"}
+                              </span>
+                            </div>
+                          </div>
+                          <div>
+                            <small>Sleep</small>
+                            <strong>{duration(health?.sleep_seconds)}</strong>
+                          </div>
+                          <div>
+                            <small>Resting HR</small>
+                            <strong>
+                              {fmt(health?.resting_heart_rate_bpm)}{" "}
+                              <span>bpm</span>
+                            </strong>
+                          </div>
+                          <div>
+                            <small>Body Battery</small>
+                            <strong>
+                              {fmt(health?.body_battery_current)}{" "}
+                              <span>/100</span>
+                            </strong>
+                          </div>
+                          <button
+                            className="icon-button"
+                            aria-label="View health and recovery"
+                            onClick={() => setTab("recovery")}
+                          >
+                            <ArrowRight size={18} />
+                          </button>
+                        </section>
+                      )}
+                      {tab === "running" && (
+                        <>
+                          <RunTrends data={data} imperial={imperial} />
+                          <Performance data={data} />
+                          <div className="stats-grid secondary-stats">
+                            <Stat
+                              name="Elevation climbed"
+                              value={fmt(summary.elevation_gain_meters)}
+                              unit="m"
+                              foot="Recorded elevation gain"
+                            />
+                            <Stat
+                              name="Average cadence"
+                              value={fmt(summary.avg_cadence)}
+                              foot="As returned by Garmin MCP"
+                            />
+                            <Stat
+                              name="Average power"
+                              value={fmt(summary.avg_power_watts)}
+                              unit="W"
+                              foot="Average across measured sessions"
+                            />
+                            <Stat
+                              name="Training load"
+                              value={fmt(summary.training_load)}
+                              foot="Sum of recorded activity load"
+                            />
+                          </div>
+                          <section className="card">
+                            <div className="card-heading">
+                              <div>
+                                <div className="eyebrow">
+                                  YOUR RUNNING HIGHLIGHTS
+                                </div>
+                                <h2>Fastest sessions this period</h2>
+                                <p>
+                                  Whole-session average pace · these are not
+                                  segment personal records.
+                                </p>
+                              </div>
+                              <TrendingUp size={22} />
+                            </div>
+                            <div className="highlights">
+                              {data.fastest_sessions.length ? (
+                                data.fastest_sessions.map((a, i) => (
+                                  <button
+                                    key={a.id}
+                                    onClick={() => setDetail(a.id)}
+                                  >
+                                    <span className="rank">0{i + 1}</span>
+                                    <div>
+                                      <strong>{a.name}</strong>
+                                      <small>
+                                        {dateLabel(a.start_time)} ·{" "}
+                                        {distance(a.distance_meters, imperial)}{" "}
+                                        {unit}
+                                      </small>
+                                    </div>
+                                    <strong>
+                                      {pace(a.pace_seconds_km, imperial)}
+                                      <small> /{unit}</small>
+                                    </strong>
+                                    <ArrowRight size={15} />
+                                  </button>
+                                ))
+                              ) : (
+                                <p className="hint">
+                                  Recorded runs with distance and time will
+                                  appear here.
+                                </p>
+                              )}
+                            </div>
+                          </section>
+                          <section className="card">
+                            <div className="card-heading">
+                              <div>
+                                <div className="eyebrow">GO DEEPER</div>
+                                <h2>Running metrics available to you</h2>
+                                <p>
+                                  Open an activity to explore these
+                                  measurements.
+                                </p>
+                              </div>
+                              <Watch size={22} />
+                            </div>
+                            <div className="capability-chips">
+                              {data.capabilities.map((c) => (
+                                <span
+                                  key={c.key}
+                                  className={
+                                    c.state === "available" ? "observed" : ""
+                                  }
+                                >
+                                  {c.state === "available" ? (
+                                    <Check size={13} />
+                                  ) : (
+                                    <span className="mini-dash">—</span>
+                                  )}
+                                  {c.label}
+                                </span>
+                              ))}
+                            </div>
+                            <p className="hint">
+                              Green metrics have been recorded in your imported
+                              running history. Others have not yet been
+                              observed.
+                            </p>
+                            <details className="raw-details">
+                              <summary>
+                                Garmin training, thresholds & predictions
+                              </summary>
+                              {data.extras.length ? (
+                                <JsonMetrics value={data.extras} />
+                              ) : (
+                                <p className="hint">
+                                  No advanced measurements have been returned
+                                  yet.
+                                </p>
+                              )}
+                            </details>
+                          </section>
+                        </>
+                      )}
+                      {tab === "football" && (
+                        <>
+                          <div className="stats-grid secondary-stats">
+                            <Stat
+                              name="Energy used"
+                              value={fmt(summary.calories)}
+                              unit="kcal"
+                              foot="Sum of recorded activity calories"
+                            />
+                            <Stat
+                              name="Maximum speed"
+                              value={
+                                present(summary.max_speed_mps)
+                                  ? fmt(
+                                      summary.max_speed_mps *
+                                        (imperial ? 2.236936 : 3.6),
+                                      1,
+                                    )
+                                  : "—"
+                              }
+                              unit={imperial ? "mph" : "km/h"}
+                              foot="Highest recorded speed; not a sprint count"
+                            />
+                            <Stat
+                              name="Training load"
+                              value={fmt(summary.training_load)}
+                              foot="Sum of recorded activity load"
+                            />
+                            <Stat
+                              name="Time per session"
+                              value={duration(
+                                average(
+                                  data.activities.map(
+                                    (a) => a.duration_seconds,
+                                  ),
+                                ),
+                              )}
+                              foot="Average recorded session duration"
+                            />
+                          </div>
+                          <div className="football-note">
+                            <Zap size={19} />
+                            <div>
+                              <strong>
+                                Football is part of your training story.
+                              </strong>
+                              <p>
+                                Sessions recorded as soccer or football appear
+                                here. For sessions recorded as cardio, open the
+                                activity and classify it as football locally.
+                                Match events and sprint counts are not inferred.
+                              </p>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                      <ActivityTable
+                        activities={data.activities}
+                        source={source}
+                        imperial={imperial}
+                        onSelect={setDetail}
+                        compact
+                      />
+                      {data.activities.length > 5 && (
+                        <button
+                          className="text-button view-all"
+                          onClick={() => setTab("activities")}
+                        >
+                          Explore all activities
+                          <ArrowRight size={15} />
+                        </button>
+                      )}
+                    </>
+                  )}
+                {tab === "analysis" && (
+                  <Analysis key={source} data={data} imperial={!!imperial} />
+                )}
+                {tab === "recovery" && <Recovery data={data} />}
+                {tab === "activities" && (
+                  <ActivityTable
+                    activities={data.activities}
+                    source={source}
+                    imperial={imperial}
+                    onSelect={setDetail}
+                    onCompare={setComparison}
+                  />
+                )}
+              </>
+            )
+          )}
+          <footer>
+            <span className="footer-brand">nowhere.</span>
+            <span>Your Garmin, in perspective.</span>
+            <span>
+              {source === "demo"
+                ? "Illustrative demo data"
+                : status?.last_sync
+                  ? `Last synced ${new Date(status.last_sync).toLocaleString("en-GB", { timeZone: status.profile.timezone, dateStyle: "medium", timeStyle: "short" })}`
+                  : "Waiting for your first sync"}
+            </span>
+          </footer>
+        </div>
+      </main>
+      {toast && (
+        <div className="toast" role="status">
+          <Check size={17} />
+          {toast}
+        </div>
+      )}
+      {detail && (
+        <ActivityDetail
+          key={`${source}-${detail}`}
+          id={detail}
+          source={source}
+          imperial={imperial}
+          onClose={() => setDetail(null)}
+          onChanged={() => setVersion((v) => v + 1)}
+        />
+      )}{" "}
+      {comparison && (
+        <Comparison
+          items={comparison}
+          imperial={imperial}
+          onClose={() => setComparison(null)}
+        />
+      )}
+    </div>
+  );
+}
+function ShieldIcon() {
+  return (
+    <svg
+      width="20"
+      height="22"
+      viewBox="0 0 20 22"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M10 2 18 5v6c0 4-4 7-8 9-4-2-8-5-8-9V5l8-3Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path d="m6 10 3 3 5-5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
