@@ -5,7 +5,8 @@ change. Use synthetic records when reporting bugs, and read SECURITY.md before
 reporting a vulnerability. Do not attach personal activity data, local databases,
 credentials, sign-in tokens or unredacted screenshots.
 
-Follow the developer setup in README.md. Before proposing a change, run:
+Follow the [manual setup in README.md](README.md#manual-setup-without-docker).
+The frontend development and test sections cover contributor workflows. Before proposing a change, run:
 
 ```sh
 .venv-app/bin/python scripts/check_release.py
