@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest an improvement to personal Garmin tracking.
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: Proposed improvement
+      description: Describe the need and an example using invented data.
+    validations:
+      required: true
