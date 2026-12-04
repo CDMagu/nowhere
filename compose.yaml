@@ -5,10 +5,11 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       APP_DATA_DIR: /app/data
-      GARMINTOKENS: /app/data/garmin-tokens
+      GARMINTOKENS: /app/credentials/garmin
       APP_TIMEZONE: ${APP_TIMEZONE:-UTC}
     volumes:
       - ./data:/app/data
+      - garmin_credentials:/app/credentials
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=128m
@@ -33,3 +34,6 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
+
+volumes:
+  garmin_credentials:

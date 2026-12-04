@@ -104,6 +104,35 @@ export default function Settings({
       setChecking(false);
     }
   }
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const busy =
+    checking || disconnecting || status.sync.running || status.garmin_busy;
+  useEffect(() => {
+    if (status.credentials?.disabled || status.credentials?.cleanup_required)
+      setConnected(false);
+  }, [status.credentials?.disabled, status.credentials?.cleanup_required]);
+  async function changeConnection(action: "disconnect" | "enable-remote") {
+    setDisconnecting(true);
+    setError("");
+    setMessage("");
+    try {
+      await api(`/garmin/${action}`, { method: "POST" });
+      setConnected(false);
+      setConfirmDisconnect(false);
+      setMessage(
+        action === "disconnect"
+          ? "Garmin access disabled. Imported fitness data has been kept."
+          : "Remote access enabled. Check the connection to verify it.",
+      );
+    } catch (e) {
+      setConnected(false);
+      setError((e as Error).message);
+    } finally {
+      await onProfile().catch(() => {});
+      setDisconnecting(false);
+    }
+  }
   return (
     <div className="settings-layout">
       {error && (
@@ -375,21 +404,96 @@ export default function Settings({
         <div className="connection-state">
           <span className={`status-dot ${connected ? "connected" : ""}`} />
           <span>
-            {connected
-              ? "Connection verified"
-              : status.last_sync
-                ? "Previously synced · check connection to verify"
-                : "Ready for first connection"}
+            {status.credentials?.cleanup_required
+              ? "Legacy cleanup required · run the terminal sign-in command"
+              : status.credentials?.disabled
+                ? "Garmin disconnected · imported data remains available"
+                : connected
+                  ? "Connection verified"
+                  : status.last_sync
+                    ? "Previously synced · check connection to verify"
+                    : "Ready for first connection"}
           </span>
           <button
             className="button secondary"
-            disabled={checking || status.sync.running}
+            disabled={
+              busy ||
+              status.credentials?.disabled ||
+              status.credentials?.cleanup_required
+            }
             onClick={check}
           >
             <Plug size={15} />
             {checking ? "Checking…" : "Check connection"}
           </button>
         </div>
+        <p className="hint">
+          Garmin tokens are saved separately from fitness data: Docker uses the
+          dedicated garmin_credentials volume; native installs use your private
+          nowhere application-data folder. Tokens are not encrypted by this app.
+          Keep them out of shared folders and cloud backups. Use full-disk
+          encryption.
+        </p>
+        {status.credentials?.error && (
+          <p role="alert">{status.credentials.error}</p>
+        )}
+        {status.credentials?.retained_legacy_copy && (
+          <p role="alert">
+            A legacy token copy was retained during setup. Disconnect cannot
+            remove that copy; follow the terminal cleanup instructions.
+          </p>
+        )}
+        {status.credentials?.remote && (
+          <p className="hint">
+            Disconnect disables this app’s remote MCP access. Delete tokens
+            separately on the remote server; copies elsewhere are not revoked.
+          </p>
+        )}
+        <button
+          className="button secondary"
+          disabled={busy}
+          onClick={() => setConfirmDisconnect(true)}
+        >
+          Disconnect Garmin
+        </button>
+        {confirmDisconnect && (
+          <div role="group" aria-label="Confirm Garmin disconnect">
+            <p>
+              Remove this app’s saved Garmin sign-in. Your imported fitness data
+              stays on this computer. This does not revoke tokens copied
+              elsewhere or remove backups.
+            </p>
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => changeConnection("disconnect")}
+            >
+              Confirm disconnect
+            </button>
+            <button
+              className="button secondary"
+              disabled={disconnecting}
+              onClick={() => setConfirmDisconnect(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+        {status.credentials?.remote && status.credentials.disabled && (
+          <button
+            className="button secondary"
+            disabled={busy || status.credentials.cleanup_required}
+            onClick={() => changeConnection("enable-remote")}
+          >
+            Enable remote connection
+          </button>
+        )}
+        {busy && (
+          <p className="hint">
+            Wait for the current Garmin operation to finish before
+            disconnecting.
+          </p>
+        )}
         <div className="segmented setup-toggle">
           <button
             className={setup === "docker" ? "active" : ""}

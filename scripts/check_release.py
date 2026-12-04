@@ -10,6 +10,8 @@ PRIVATE_PARTS = {
     'data', 'docs', '.private', '.garminconnect', '.agents', '.codex',
     '.venv', '.venv-app', 'node_modules', 'test-results', 'playwright-report',
     '__pycache__', '.pytest_cache', '.idea', '.vscode',
+    'credentials', 'garmin-tokens', 'garmin_credentials', 'exports', 'backups',
+    'venv', '.mypy_cache', '.ruff_cache', '.hypothesis', '.tox', 'htmlcov', 'coverage',
 }
 PRIVATE_SUFFIXES = {'.sqlite', '.sqlite3', '.db', '.pem', '.key', '.p12', '.pfx', '.log', '.sarif'}
 PATTERNS = (
@@ -35,7 +37,12 @@ def check() -> int:
     for name in paths:
         path = Path(name)
         if (
-            any(part in PRIVATE_PARTS for part in path.parts)
+            path.name in {'garmin_tokens.json', 'oauth1_token.json', 'oauth2_token.json', '.garminconnect_base64', '.envrc', '.netrc', '.pypirc'}
+            or any(part.endswith(('.control', '.egg-info')) or part.startswith('.venv') for part in path.parts)
+            or (path.name.startswith('nowhere-') and path.suffix in {'.csv', '.json'})
+            or path.name == '.coverage' or path.name.startswith('.coverage.')
+            or path.suffix in {'.bak', '.orig', '.swp', '.swo', '.pyo'} or path.name.endswith('~')
+            or any(part in PRIVATE_PARTS for part in path.parts)
             or (path.name.startswith('.env') and name != '.env.example')
             or path.suffix.lower() in PRIVATE_SUFFIXES
             or '.sqlite' in path.name
@@ -71,7 +78,12 @@ def check() -> int:
             problems.append(f'{name}: required release document missing')
     probes = ['.env', 'data/personal.sqlite3', 'data/garmin-tokens/oauth1_token.json',
               '.garminconnect/oauth2_token.json', 'docs/security-audit.md', '.private/release-pr.md',
-              'vendor/garmin_mcp/PATCHES.md']
+              'vendor/garmin_mcp/PATCHES.md', 'credentials/garmin/garmin_tokens.json',
+              'garmin-tokens/unknown-file', 'garmin.control/disabled',
+              'exports/activity.csv', 'backups/archive.zip',
+              'nowhere-live.json', 'nowhere-live.csv', 'nowhere-race-results.csv',
+              'nowhere-analysis-live-start-end.csv', '.coverage', '.ruff_cache/state',
+              '.venv-extra/config', '.envrc', 'oauth1_token.json.bak']
     for name in probes:
         ignored = subprocess.run(['git', 'check-ignore', '--quiet', '--no-index', name], cwd=ROOT)
         if ignored.returncode != 0:

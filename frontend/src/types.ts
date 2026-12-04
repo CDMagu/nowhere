@@ -127,6 +127,15 @@ export interface Status {
   live_count: number;
   today: string;
   mcp_transport: string;
+  garmin_busy?: boolean;
+  credentials?: {
+    available: boolean;
+    disabled: boolean;
+    cleanup_required: boolean;
+    retained_legacy_copy: boolean;
+    remote: boolean;
+    error: string | null;
+  };
 }
 export interface Detail {
   activity: Activity;

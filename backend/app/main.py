@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
-from . import store, sync
+from . import store, sync, credentials
 from .races import DISTANCES, prediction_history, capture_prediction
 from uuid import uuid4
 from .analytics import dashboard, normalize
@@ -94,7 +94,42 @@ def timezones():
 def status():
     return {'sync': sync.state, 'last_sync': store.setting('last_sync'), 'profile': store.setting('profile', DEFAULT_PROFILE),
         'live_count': len(store.records('live', 'activity')), 'today': today().isoformat(),
-        'mcp_transport': 'http' if os.getenv('GARMIN_MCP_URL') else 'stdio'}
+        'mcp_transport': 'http' if os.getenv('GARMIN_MCP_URL') else 'stdio',
+        'credentials': credentials.status(), 'garmin_busy': sync.operation_lock.locked() or sync.state['running']}
+
+def credential_operation():
+    if sync.operation_lock.locked() or sync.state['running'] or (sync.task and not sync.task.done()):
+        raise HTTPException(409, 'A Garmin operation is running. Wait until it finishes.')
+
+@app.post('/api/garmin/disconnect')
+async def disconnect_garmin():
+    credential_operation()
+    async with sync.operation_lock:
+        try:
+            with credentials.lock():
+                credentials.disconnect()
+        except credentials.CredentialBusy:
+            raise HTTPException(409, 'Another Garmin operation is running. Wait until it finishes.') from None
+        except (credentials.CredentialError, OSError):
+            raise HTTPException(503, 'Garmin access is disabled where possible, but credential cleanup is incomplete. Check storage permissions and run scripts/auth.py for legacy cleanup.') from None
+    return {'disconnected': True, 'credentials': credentials.status()}
+
+@app.post('/api/garmin/enable-remote')
+async def enable_remote_garmin():
+    credential_operation()
+    if not os.getenv('GARMIN_MCP_URL', '').strip():
+        raise HTTPException(409, 'No remote MCP connection is configured.')
+    async with sync.operation_lock:
+        try:
+            with credentials.lock():
+                if credentials.status()['cleanup_required']:
+                    raise HTTPException(409, 'Run scripts/auth.py for legacy cleanup first.')
+                credentials.enable()
+        except credentials.CredentialBusy:
+            raise HTTPException(409, 'Another Garmin operation is running.') from None
+        except (credentials.CredentialError, OSError):
+            raise HTTPException(503, 'Unable to enable remote access. Check credential storage permissions.') from None
+    return {'enabled': True}
 
 @app.put('/api/profile')
 def update_profile(profile: Profile):
@@ -155,7 +190,7 @@ async def activity(ident: str, source: Source = 'demo', refresh: bool = False):
         try:
             cached = await sync.detail(ident)
         except GarminError as exc:
-            raise HTTPException(503, str(exc))
+            raise HTTPException(409 if exc.code == 'busy' else 503, str(exc))
     cached['activity'] = normalize(cached.get('activity') or base)
     if source == 'live':
         cached['activity']['sport'] = store.setting('sport_overrides', {}).get(ident, cached['activity']['sport'])
@@ -184,12 +219,16 @@ async def check_connection():
                 store.put('live', 'devices', 'all', devices)
             return {'connected': True, 'devices': devices, 'tools': sorted(client.names & ALLOWED)}
     except GarminError as exc:
-        raise HTTPException(503, str(exc))
+        raise HTTPException(409 if exc.code == 'busy' else 503, str(exc))
 
 @app.post('/api/sync', status_code=202)
 async def start_sync(body: SyncRequest):
     if sync.operation_lock.locked() or (sync.task and not sync.task.done()):
         raise HTTPException(409, 'A sync is already running.')
+    try:
+        credentials.require_access()
+    except credentials.CredentialError as exc:
+        raise HTTPException(409, str(exc)) from None
     end = body.end_date or today()
     last = store.setting('last_activity_end')
     import_all = body.import_all if body.import_all is not None else not last and body.start_date is None
@@ -267,7 +306,7 @@ async def refresh_race_predictions():
             store.put('live', 'extra', 'get_race_predictions', {'date': today().isoformat(), 'data': value})
             return snapshot
     except GarminError as exc:
-        raise HTTPException(503, str(exc))
+        raise HTTPException(409 if exc.code == 'busy' else 503, str(exc))
 
 @app.get('/api/races')
 def race_dashboard(source: Source = 'demo', start: date | None = None, end: date | None = None):

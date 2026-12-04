@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir -r backend/requirements-lock.txt
 COPY backend/ ./backend/
 COPY scripts/ ./scripts/
 COPY --from=frontend /build/frontend/dist ./frontend/dist
-ENV PYTHONDONTWRITEBYTECODE=1 APP_DATA_DIR=/app/data GARMINTOKENS=/app/data/garmin-tokens
+ENV PYTHONDONTWRITEBYTECODE=1 APP_DATA_DIR=/app/data GARMINTOKENS=/app/credentials/garmin
 ENTRYPOINT ["python", "scripts/container_entrypoint.py"]
 EXPOSE 8000
 CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

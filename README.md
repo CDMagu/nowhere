@@ -6,6 +6,8 @@ Running is the main focus, with complementary football tracking, health and reco
 
 **New to this? Start with [the step-by-step setup guide](SETUP.md).** It covers Windows, macOS and Linux using Docker, without needing to install Python or Node.js yourself.
 
+The documented installation targets are Windows, macOS and Linux. Local automated checks have been run on macOS; Docker runtime and native Windows credential permissions still need platform verification before a general release.
+
 ## What you can track
 
 - Training totals, weekly running goals, previous-period comparisons and session history.
@@ -46,11 +48,15 @@ For detailed instructions, restarting, updating, troubleshooting and moving to a
 
 ## Your data and privacy
 
-Your imported records and saved Garmin sign-in tokens stay in the local `data/` folder. The app contacts Garmin through [Garmin MCP](https://github.com/Taxuspt/garmin_mcp) to retrieve your account's data. It has no application telemetry or automatic sharing service. Docker and package installers download software during setup; Garmin requires an internet connection when signing in or syncing.
+Your imported records stay in the local `data/` folder. Garmin sign-in tokens are stored separately: in a dedicated Docker volume or a private native application-data directory. The app contacts Garmin through [Garmin MCP](https://github.com/Taxuspt/garmin_mcp) to retrieve your account's data. It has no application telemetry or automatic sharing service. Docker and package installers download software during setup; Garmin requires an internet connection when signing in or syncing.
 
 Use the app on a personal computer and keep its default local address. Remote hosting, shared-account access and exposing it to a network are not supported. Protect your computer account, keep backups private, and never upload `data/`, `.env`, tokens or screenshots containing your records to GitHub. Downloaded backups and exports contain personal information; they exclude Garmin sign-in tokens.
 
-Garmin passwords are not entered in the web app. Saved tokens allow future syncs without typing your password again. Do not share those tokens. To stop using the app, stop it and remove your own local data only if you no longer need it.
+Garmin passwords are not entered in the web app. Saved tokens allow future syncs without typing your password again. Tokens are protected by file permissions, not encrypted by the app; keep their storage out of shared folders and cloud backups.
+
+Use **Settings → Disconnect Garmin** to disable access and remove known app-managed tokens while keeping your imported records. Wait for active Garmin operations to finish first. This does not revoke copies elsewhere or delete backups. Stopping the app or deleting `data/` alone does not remove the separate token store. See [credential locations, upgrade cleanup and reconnect instructions](SETUP.md#garmin-credentials-upgrades-and-disconnect).
+
+The default Garmin MCP connection runs locally. If you explicitly configure `GARMIN_MCP_URL`, Garmin requests and returned data pass through that server; its storage and credentials must be managed separately.
 
 This is an independent project, not an official Garmin product. Garmin access and metric availability can change. Use it for personal tracking; its charts and correlations are not medical advice. There is no warranty or guarantee of availability.
 
@@ -118,7 +124,7 @@ npm --prefix frontend run test:e2e
 
 On Windows, use `.\.venv-app\Scripts\python.exe` for Python commands. Browser tests use synthetic data and a separate local server. They do not connect to a real Garmin account.
 
-Dependency versions are locked. The Garmin MCP source is included at a fixed upstream revision with a dependency-version adjustment; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Review upgrades deliberately and rerun tests.
+Dependency versions are locked. When reviewing a dependency update, also run `npm --prefix frontend audit` and investigate any reported advisories. The Garmin MCP source is included at a fixed upstream revision with a dependency-version adjustment and an authentication CLI option to suppress redundant Base64 tokens; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Review upgrades deliberately and rerun tests.
 
 ## License and reporting
 

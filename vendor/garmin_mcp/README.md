@@ -1,3 +1,9 @@
+> **Vendored upstream documentation.** For the nowhere web app, follow the root
+> [README](../../README.md) and [setup guide](../../SETUP.md). The tools and
+> authentication examples below describe the upstream MCP project; nowhere uses
+> a restricted read-tool allowlist, separate credential storage and its own
+> terminal authentication command.
+
 [![MseeP.ai Security Assessment Badge](https://mseep.net/pr/taxuspt-garmin-mcp-badge.png)](https://mseep.ai/app/taxuspt-garmin-mcp)
 
 # Garmin MCP Server
@@ -698,7 +704,7 @@ Restart your MCP client after saving the file.
 
 #### From a clone of this repository (recommended for development)
 
-This repo ships an [`opencode.json`](./opencode.json) that runs the MCP via `uv run garmin-mcp`, so it always tracks the working tree.
+The upstream repository ships an `opencode.json` (not included in this vendored subset) that runs the MCP via `uv run garmin-mcp`, so it always tracks the working tree.
 
 ```bash
 git clone https://github.com/Taxuspt/garmin_mcp.git
@@ -795,7 +801,7 @@ echo "your_password" > secrets/garmin_password.txt
 chmod 600 secrets/*.txt
 ```
 
-2. Edit [docker-compose.yml](docker-compose.yml) and uncomment the secrets section:
+2. In an upstream MCP checkout, edit `docker-compose.yml` (not included in this vendored subset) and uncomment the secrets section:
 
 ```yaml
 services:

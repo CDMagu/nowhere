@@ -91,7 +91,7 @@ test("profile persistence, imperial units, exports and unconnected live state", 
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Check connection" }).click();
     await expect(page.getByRole("alert")).toContainText(
-      "Garmin MCP is not installed",
+      "Sign in to Garmin first",
     );
     const csv = await request.get("/api/export?source=demo");
     expect(csv.status()).toBe(200);
@@ -594,4 +594,39 @@ test("race distance controls switch charts and preserve independent goals", asyn
       else await request.delete(`/api/race-goals/${key}`);
     }
   }
+});
+
+test("Garmin disconnect confirmation, cancellation and retained data", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Disconnect Garmin", exact: true })
+    .click();
+  const confirmation = page.getByRole("group", {
+    name: "Confirm Garmin disconnect",
+  });
+  await expect(confirmation).toBeVisible();
+  await confirmation
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await expect(confirmation).not.toBeVisible();
+  await page
+    .getByRole("button", { name: "Disconnect Garmin", exact: true })
+    .click();
+  await confirmation
+    .getByRole("button", { name: "Confirm disconnect", exact: true })
+    .click();
+  await expect(
+    page.getByText(
+      "Garmin access disabled. Imported fitness data has been kept.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Check connection", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page.getByText("Total distance", { exact: true })).toBeVisible();
 });

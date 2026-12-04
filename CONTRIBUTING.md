@@ -10,6 +10,7 @@ Follow the developer setup in README.md. Before proposing a change, run:
 ```sh
 .venv-app/bin/python scripts/check_release.py
 .venv-app/bin/python -m pytest -q
+npm --prefix frontend audit
 npm --prefix frontend run build
 npm --prefix frontend run test:e2e
 ```
@@ -23,3 +24,8 @@ separation, and check readability in both light and dark appearance. Update
 setup instructions when commands or dependencies change. Regenerate lockfiles
 when updating dependencies and include the vendored license when distributing
 Garmin MCP. Contributions are provided under the repository's MIT license.
+
+Credential lifecycle changes must preserve fitness records, keep tokens out of
+exports and logs, and test disconnect, legacy cleanup and concurrent operations
+using synthetic tokens. Validate container changes in Docker and Windows ACL
+changes on Windows; passing macOS tests does not verify those environments.

@@ -9,6 +9,7 @@ Docker runs the application's required software for you.
 1. Download [Docker Desktop](https://www.docker.com/products/docker-desktop/) for Windows or Mac. Linux users can use Docker Desktop or [Docker Engine with Compose](https://docs.docker.com/engine/install/).
 2. Follow the installer's instructions. Windows may ask you to enable WSL or restart; follow the prompts.
 3. Open Docker Desktop and wait until it says Docker is running. Keep it running while you use nowhere.
+4. Open a new terminal and run `docker --version` and `docker compose version`. Both should print a version. A Python virtual environment such as `.venv-app` does not install Docker and is not needed for the Docker setup.
 
 On a managed work computer, you may need permission from your administrator to install Docker.
 
@@ -17,7 +18,7 @@ On a managed work computer, you may need permission from your administrator to i
 1. On this GitHub repository's page, click the green **Code** button, then **Download ZIP**.
 2. Extract the ZIP into a folder you can keep, for example a `nowhere` folder inside Documents. Do not run it from inside the ZIP.
 3. Open the extracted folder. You should see `README.md`, `SETUP.md` and `compose.yaml` together.
-4. Keep this folder private. After you sign in, its `data` subfolder will contain your records and sign-in tokens.
+4. Keep this folder private. After you sign in, its `data` subfolder will contain your fitness records. Sign-in tokens are stored separately.
 
 ## 3. Open a terminal in that folder
 
@@ -104,7 +105,7 @@ docker compose up -d
 
 Return to **http://127.0.0.1:8000**. You normally do not need to sign in again unless Garmin expires your session.
 
-Do not delete `data/` to stop the app. That folder is where your records and sign-in tokens are kept.
+Do not delete `data/` to stop the app. That folder is where your fitness records are kept; Garmin tokens are stored separately.
 
 ## Back up or move to another computer
 
@@ -122,6 +123,10 @@ Back up your database first. Keep your existing `data` folder and any local `.en
 
 If you downloaded a ZIP, stop the app, download and extract the latest ZIP separately, then copy your existing `data` folder into the new extracted folder. Keep a copy of your old folder until the update works. Use the new folder for future commands.
 
+Docker names the credential volume using the Compose project name, which normally comes from the folder name. Extracting an update into a differently named folder may therefore use a new credential volume. Sign in again if prompted; copying `data/` does not copy tokens. Keep using the same Compose project name if you intend to reuse its credential volume. Old volumes remain until explicitly removed.
+
+When upgrading from the previous token layout, follow [the credential cleanup instructions](#garmin-credentials-upgrades-and-disconnect) before importing again.
+
 If you use Git, stop the app and update your checkout normally. Then run:
 
 ```sh
@@ -134,7 +139,7 @@ Do not replace your data with someone else's data folder. Each person connects t
 
 | What you see | What to try |
 | --- | --- |
-| `docker` command not found | Install Docker and open a new terminal. |
+| `docker` command not found | Install and open Docker Desktop, then open a new terminal. Check `docker --version`. Activating `.venv-app` does not install Docker. |
 | Cannot connect to Docker / Docker daemon not running | Open Docker Desktop and wait for it to finish starting. |
 | No configuration file found | Open a terminal in the folder containing `compose.yaml`. |
 | App page will not open | Confirm the start command finished and Docker is running. Try refreshing after a short wait. |
@@ -148,3 +153,53 @@ Do not replace your data with someone else's data folder. Each person connects t
 | Permission error on Linux | Check that you own the extracted folder and its data. Use your normal computer account; ask an administrator if needed. |
 
 For a local diagnostic, run `docker compose logs --tail=50 app`. Do not post raw logs without checking for personal information first. Report ordinary bugs through this repository's Issues tab with sensitive details removed. For suspected security problems, follow [SECURITY.md](SECURITY.md).
+
+## Garmin credentials, upgrades and disconnect
+
+Docker keeps sign-in tokens in the dedicated `garmin_credentials` named volume,
+mounted at `/app/credentials`; normal fitness-data backups do not include it.
+The actual volume name has a Compose project prefix. `docker compose down` keeps
+it; `docker compose down -v` deletes it and requires signing in again.
+Docker-volume or full-machine backups may still contain credentials.
+
+Native defaults are `~/Library/Application Support/nowhere/garmin` on macOS,
+`$XDG_DATA_HOME/nowhere/garmin` (or `~/.local/share/nowhere/garmin`) on Linux,
+and `%LOCALAPPDATA%\nowhere\garmin` on Windows. `GARMINTOKENS` may override
+this with a dedicated private directory **outside** `APP_DATA_DIR`.
+Do not use shared or cloud-synced folders. Tokens are protected by permissions,
+not encrypted by the app; enable full-disk encryption on your computer.
+
+After upgrading from the old storage layout, sign in again using the normal
+terminal authentication command. Remove any old `GARMINTOKENS=./data/garmin-tokens`
+override first. The command removes recognised old app token files, keeps your
+fitness records and requests a fresh Garmin sign-in. It also asks before deleting
+`~/.garminconnect_base64` (or `GARMINTOKENS_BASE64`), which could be shared with
+another Garmin tool. If you retain it, the app warns that disconnect cannot
+remove that copy. Authentication no longer creates Base64 copies.
+
+Older Docker authentication containers wrote that extra copy inside temporary
+container storage; `docker compose run --rm` removes that container. Remove any
+older stopped containers you deliberately retained through Docker Desktop; do
+not export their files. Native home-directory copies are outside Docker's reach:
+remove any old Base64 copy from the host manually if upgrading a native setup
+to Docker. Do not delete credentials belonging to another application without
+checking first. Unknown files and inaccessible locations require manual cleanup.
+
+In **Settings → Disconnect Garmin**, confirm removal of the saved sign-in.
+Wait for sync, connection checks or prediction refreshes to finish first.
+Imported fitness records remain available. Disconnect removes known app-managed
+credential files; it does not revoke tokens copied elsewhere, remove historical
+backups or guarantee secure disk erasure. If cleanup fails, access stays disabled
+where possible and the app reports the problem; fix permissions and retry.
+To reconnect locally, run the terminal authentication command again.
+
+For a configured remote MCP server, disconnect blocks this app's access only.
+Delete credentials on that server separately. If legacy local cleanup is required,
+run `python scripts/auth.py --cleanup-legacy-only` for a native installation, or
+`docker compose run --rm app python scripts/auth.py --cleanup-legacy-only` for Docker,
+without signing in locally. Use **Enable remote connection**
+in Settings and then **Check connection** to reconnect.
+
+Database backups and CSV/JSON exports exclude sign-in tokens. After legacy
+cleanup, copying `data/` also excludes them. Restoring a database does not restore
+credentials or undo disconnect. Keep all health-data backups private regardless.

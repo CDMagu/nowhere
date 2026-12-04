@@ -108,7 +108,7 @@ def _verify_saved_tokens(token_path: str, is_cn: bool = False) -> tuple[bool, st
         sys.stderr = old_stderr
 
 
-def authenticate(token_path: str, token_base64_path: str, force_reauth: bool = False, is_cn: bool = False) -> bool:
+def authenticate(token_path: str, token_base64_path: str, force_reauth: bool = False, is_cn: bool = False, no_base64: bool = False) -> bool:
     """Authenticate with Garmin Connect and save tokens.
 
     Args:
@@ -171,15 +171,16 @@ def authenticate(token_path: str, token_base64_path: str, force_reauth: bool = F
         _secure_token_dir(token_path)
         print(f"\n✓ OAuth tokens saved to: {token_path}")
 
-        # Save tokens as base64
-        token_json_path = os.path.join(token_path, "garmin_tokens.json")
-        with open(token_json_path, "r") as f:
-            token_data = f.read()
-        token_base64 = base64.b64encode(token_data.encode()).decode()
-        with open(token_base64_path, "w") as token_file:
-            token_file.write(token_base64)
-        os.chmod(token_base64_path, 0o600)
-        print(f"✓ OAuth tokens (base64) saved to: {token_base64_path}")
+        if not no_base64:
+            # Save tokens as base64
+            token_json_path = os.path.join(token_path, "garmin_tokens.json")
+            with open(token_json_path, "r") as f:
+                token_data = f.read()
+            token_base64 = base64.b64encode(token_data.encode()).decode()
+            with open(token_base64_path, "w") as token_file:
+                token_file.write(token_base64)
+            os.chmod(token_base64_path, 0o600)
+            print(f"✓ OAuth tokens (base64) saved to: {token_base64_path}")
 
         # Verify tokens work with an independent token-based login. The login
         # above runs with return_on_mfa=True, which skips profile loading, so a
@@ -347,6 +348,7 @@ Examples:
         help="Use Garmin Connect China (garmin.cn) instead of the international version"
     )
 
+    parser.add_argument("--no-base64", action="store_true", help="Do not create a redundant Base64 token copy")
     args = parser.parse_args()
 
     # Get token paths
@@ -371,7 +373,7 @@ Examples:
         sys.exit(0 if success else 1)
 
     # Authenticate mode
-    success = authenticate(token_path, token_base64_path, args.force_reauth, is_cn)
+    success = authenticate(token_path, token_base64_path, args.force_reauth, is_cn, no_base64=args.no_base64)
     sys.exit(0 if success else 1)
 
 

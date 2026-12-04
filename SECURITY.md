@@ -28,3 +28,22 @@ Keep the default loopback address and protect your operating-system account.
 Do not expose it to the internet or an untrusted local network. Keep local
 data, sign-in tokens, database backups and exports private. See the README
 and SETUP guide for the supported installation and update process.
+
+
+## Credential storage and disconnect
+
+Fitness records and Garmin credentials have separate storage. Docker uses a
+persistent credential volume; native installs use a private application-data
+directory. Permissions restrict access, but the app does not encrypt tokens.
+Full-machine or Docker-volume backups may include them. Keep those backups
+private and use operating-system disk encryption where available.
+
+Disconnect in Settings removes known app-managed token files and disables app
+access while retaining imported fitness records. It cannot revoke copied tokens,
+erase historical backups or remove remote MCP server credentials. Shared legacy
+Base64 copies require an explicit terminal cleanup decision. See the setup guide
+for locations, migration, retained-copy warnings and reconnect instructions.
+
+If tokens have been exposed, local disconnect alone is insufficient: use
+Garmin's account-security options to address external access and do not assume
+that deleting a file invalidates its copies.

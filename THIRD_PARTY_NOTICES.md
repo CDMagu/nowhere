@@ -8,10 +8,13 @@ The source in `vendor/garmin_mcp/` comes from
 
 It is licensed under the MIT license, copyright Alexandre Domingues.
 Its original license is preserved in [vendor/garmin_mcp/LICENSE](vendor/garmin_mcp/LICENSE).
-The Python source files are unchanged. Package metadata uses local version
+The authentication CLI has an app-specific `--no-base64` option to suppress
+redundant credential output. The app invokes this vendored CLI explicitly during
+authentication. Other Python source files are unchanged. Package metadata uses local version
 `0.1.0+nowhere.1` and requires `garminconnect==0.3.17` to match the application's
 locked dependencies. An upstream README installation example was generalised to remove a personal
-computer path. The included upstream README describes that project;
+computer path. A notice distinguishes upstream setup from this app, and references
+to files absent from the vendored subset are clarified. The included upstream README describes that project;
 use the root README and SETUP guide for nowhere instructions.
 
 ## Other dependencies

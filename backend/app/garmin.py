@@ -8,6 +8,7 @@ import sys
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
+from . import credentials
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamablehttp_client
@@ -85,7 +86,7 @@ class Adapter:
                 await asyncio.sleep(1)
 
 @asynccontextmanager
-async def adapter():
+async def _adapter():
     url = os.getenv('GARMIN_MCP_URL', '').strip()
     if url:
         try:
@@ -114,13 +115,7 @@ async def adapter():
         env['GARMIN_ENABLED_TOOLS'] = ','.join(sorted(ALLOWED))
         env['GARMIN_MCP_TRANSPORT'] = 'stdio'
         env['GARMIN_MCP_CALL_TIMEOUT'] = '90'
-        env['GARMINTOKENS'] = str(Path(os.getenv('GARMINTOKENS', './data/garmin-tokens')).expanduser().resolve())
-        tokens = Path(env['GARMINTOKENS'])
-        tokens.mkdir(parents=True, exist_ok=True, mode=0o700)
-        tokens.chmod(0o700)
-        for file in tokens.iterdir():
-            if file.is_file() and not file.is_symlink():
-                file.chmod(0o600)
+        env['GARMINTOKENS'] = str(credentials.token_dir())
         # Authentication occurs in the dedicated terminal command, never via browser passwords.
         env.pop('GARMIN_EMAIL', None); env.pop('GARMIN_PASSWORD', None)
         transport = stdio_client(StdioServerParameters(command=executable, env=env))
@@ -137,3 +132,19 @@ async def adapter():
         if error.code == 'upstream':
             error = GarminError('Unable to connect to Garmin MCP. Check the configured server and installation in Settings.', 'connection')
         raise error from exc
+
+
+@asynccontextmanager
+async def adapter():
+    try:
+        with credentials.lock():
+            credentials.require_access()
+            credentials.prepare()
+            async with _adapter() as client:
+                yield client
+    except credentials.CredentialBusy as exc:
+        raise GarminError(str(exc), 'busy') from None
+    except credentials.CredentialError as exc:
+        raise GarminError(str(exc), 'authentication') from None
+    except OSError:
+        raise GarminError('Garmin credential storage needs attention. Open Settings and run scripts/auth.py to reconnect.', 'authentication') from None

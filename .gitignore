@@ -31,3 +31,43 @@ docs/
 *.p12
 *.pfx
 vendor/garmin_mcp/PATCHES.md
+
+# Garmin credentials must never enter source or image layers.
+**/garmin_tokens.json
+**/oauth1_token.json
+**/oauth2_token.json
+**/.garminconnect_base64
+**/garmin_credentials/
+
+# Private credential locations and lifecycle state (custom paths need review).
+credentials/
+garmin-tokens/
+*.control/
+.envrc
+.netrc
+.pypirc
+
+# Downloaded fitness data and private backups.
+exports/
+backups/
+nowhere-*.csv
+nowhere-*.json
+
+# Additional Python/test output and editor backup files.
+.venv*/
+venv/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+coverage/
+*.pyo
+*.egg-info/
+*.bak
+*.orig
+*.swp
+*.swo
+*~
