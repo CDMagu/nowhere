@@ -2,6 +2,10 @@
 
 You need a Windows, Mac or Linux computer, an internet connection, and your own Garmin Connect account if you want to use real data. You can try the demo without signing in to Garmin. Your computer needs to remain on while the app imports data.
 
+This guide uses Docker. If you prefer to install Python and Node.js yourself,
+follow the [manual setup without Docker](README.md#manual-setup-without-docker).
+Both methods provide the same app; manual installation is available to all users.
+
 ## 1. Install Docker
 
 Docker runs the application's required software for you.

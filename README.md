@@ -4,7 +4,7 @@ Your Garmin training, in perspective. **nowhere** is a personal dashboard that r
 
 Running is the main focus, with complementary football tracking, health and recovery, and configurable personal analysis. Try the separate demo dataset before connecting your account. There is no shared account, hosted service or AI subscription to configure.
 
-**New to this? Start with [the step-by-step setup guide](SETUP.md).** It covers Windows, macOS and Linux using Docker, without needing to install Python or Node.js yourself.
+**New to this? Start with [the step-by-step Docker setup guide](SETUP.md).** It covers Windows, macOS and Linux without needing to install Python or Node.js yourself. Prefer to install without Docker? Use the [manual setup](#manual-setup-without-docker) below; it is available to all users, not just developers.
 
 The documented installation targets are Windows, macOS and Linux. Local automated checks have been run on macOS; Docker runtime and native Windows credential permissions still need platform verification before a general release.
 
@@ -82,9 +82,11 @@ This is an independent project, not an official Garmin product. Garmin access an
   exports use your chosen units. Running dynamics retain standard cm/ms units.
 - Profile weight is a current manual value and does not rewrite historical weigh-ins. Cadence is shown as returned, without guessing whether it should be doubled.
 
-## Developer setup
+## Manual setup (without Docker)
 
-Run these commands from the repository root. Requirements: Python 3.13 and Node.js 22 or later.
+Anyone can use this installation method. It runs the same app as Docker, but you install and manage Python and Node.js yourself. Requirements: Python 3.13 and Node.js 22 or later.
+
+Run the following commands from the repository root to install and start the app. Installation and the frontend build are needed initially and when updating dependencies or app code, not on every restart.
 
 macOS/Linux:
 
@@ -107,11 +109,59 @@ npm --prefix frontend run build
 .\.venv-app\Scripts\python.exe scripts\run.py
 ```
 
-Sign in separately with `python scripts/auth.py` (or the Windows environment's Python executable). Optional settings are documented in `.env.example`; you do not need to create `.env` for the default setup. Do not overwrite an existing `.env` or put credentials in a public file.
+Leave that terminal open while using the app, and visit **http://127.0.0.1:8000** in your browser. You can explore demo data immediately without signing in.
 
-For frontend development, run the backend and `npm --prefix frontend run dev` in separate terminals. The development server proxies API requests to the local backend.
+### Connect Garmin before your first import
+
+With the app still running in the first terminal, open a **second terminal in the project folder** and run:
+
+macOS/Linux:
+
+```sh
+source .venv-app/bin/activate
+python scripts/auth.py
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv-app\Scripts\python.exe scripts\auth.py
+```
+
+Enter your Garmin email, password and any verification code in this second terminal. Wait for authentication to succeed, then return to the browser: **Settings → save your profile and timezone → Check connection → Import all history**. Select **My Garmin** to view your imported data. Keep the first terminal running while the import completes.
+
+Authentication is normally a **one-time step**. App restarts and normal syncs reuse the saved tokens. Run the authentication command again only after disconnecting Garmin, an expired or invalid sign-in, or an upgrade that explicitly requires fresh authentication. See [credential storage and upgrade cleanup](SETUP.md#garmin-credentials-upgrades-and-disconnect).
+
+### Stop and restart the manual installation
+
+Press **Ctrl + C** in the first terminal to stop the app. On macOS/Linux, you can optionally run `deactivate` to leave the Python environment.
+
+To start the app again, return to the project folder and run:
+
+macOS/Linux:
+
+```sh
+source .venv-app/bin/activate
+python scripts/run.py
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv-app\Scripts\python.exe scripts\run.py
+```
+
+Open **http://127.0.0.1:8000** again. You do not need to reinstall dependencies, rebuild the frontend or authenticate on a normal restart.
+
+Optional settings are documented in `.env.example`; you do not need to create `.env` for the default setup. Do not overwrite an existing `.env` or put credentials in a public file.
+
+## Frontend development
+
+This section and the tests below are for contributors; they are not required to use the app. After completing the manual installation, run the backend and `npm --prefix frontend run dev` in separate terminals. Open the development URL printed by Vite. The development server proxies API requests to the local backend.
 
 ## Tests
+
+For contributors, run these checks from the repository root after the manual installation:
 
 ```sh
 .venv-app/bin/python -m pytest -q
