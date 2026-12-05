@@ -1,5 +1,7 @@
 # nowhere
 
+<img width="1920" height="1080" alt="brag" src="https://github.com/user-attachments/assets/21ae478f-b14d-4057-a962-d57e95ca2c7f" />
+
 Your Garmin training, in perspective. **nowhere** is a personal dashboard that runs on your own computer and connects to your own Garmin Connect account.
 
 Running is the main focus, with complementary football tracking, health and recovery, and configurable personal analysis. Try the separate demo dataset before connecting your account. There is no shared account, hosted service or AI subscription to configure.
