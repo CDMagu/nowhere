@@ -40,14 +40,17 @@ async def optional(client, name, args=None):
     return value
 
 async def run(start: date, end: date, include_health=True, import_all=False):
-    state.update(running=True, phase='Connecting to Garmin', imported=0, completed=0, total=0, warnings=[], error=None, failures=0)
+    state.update(running=True, phase='Connecting to Garmin', imported=0, completed=0, total=0, warnings=[], error=None, failures=0, health_start=None)
     try:
+        local_today = datetime.now(ZoneInfo(store.setting('profile', {}).get('timezone', 'UTC'))).date()
+        completes_history = import_all and start == date(1970, 1, 1) and end == local_today
         async with operation_lock, adapter() as client:
             state['phase'] = 'Importing activity history'
-            # Page checkpoints are only reused for the exact same import window.
+            # A full refresh starts at page zero so it also picks up edits made after a failed attempt.
             window = f'{start}:{end}'
-            checkpoint = store.setting('sync_checkpoint', {})
+            checkpoint = {} if import_all else store.setting('sync_checkpoint', {})
             page = checkpoint.get('page', 0) if checkpoint.get('window') == window else 0
+            returned_ids = set()
             pages_read = 0
             while True:
                 if pages_read >= 10000:
@@ -72,28 +75,45 @@ async def run(start: date, end: date, include_health=True, import_all=False):
                         warn('Activity', 'Skipped a record without an ID or date.'); continue
                     existing = store.get('live', 'activity', a['id']) or {}
                     store.put('live', 'activity', a['id'], normalize({**existing, **raw}))
+                    if import_all:
+                        returned_ids.add(a['id'])
                     state['imported'] += 1
                 if not response.get('has_more'):
-                    store.set_setting('sync_checkpoint', {})
+                    if not import_all:
+                        store.set_setting('sync_checkpoint', {})
                     break
                 next_page = response.get('next_page', page + 1)
                 if not isinstance(next_page, int) or next_page <= page:
                     raise GarminError('Invalid pagination returned by Garmin MCP.')
                 page = next_page
-                store.set_setting('sync_checkpoint', {'window': window, 'page': page})
+                if not import_all:
+                    store.set_setting('sync_checkpoint', {'window': window, 'page': page})
                 await asyncio.sleep(.2)
             # Enrich relevant activities. Refresh the last week to catch Connect edits.
             selected = [a for a in store.records('live', 'activity') if a['sport'] in {'running', 'football'} and start.isoformat() <= a['start_time'][:10] <= end.isoformat()]
-            pending = [a for a in selected if not store.get('live', 'detail', a['id']) or a['start_time'][:10] >= (end - timedelta(days=7)).isoformat()]
+            if import_all:
+                pending = [a for a in selected if a['id'] in returned_ids]
+            else:
+                pending = [a for a in selected if not store.get('live', 'detail', a['id']) or a['start_time'][:10] >= (end - timedelta(days=7)).isoformat()]
             state.update(phase='Loading running and football details', total=len(pending), completed=0)
             for a in pending:
                 details = await optional(client, 'get_activity', {'activity_id': a['id']})
                 if isinstance(details, dict) and details.get('id'):
                     enriched = normalize({**a, **details})
                     store.put('live', 'activity', a['id'], enriched)
-                    store.put('live', 'detail', a['id'], {**(store.get('live', 'detail', a['id']) or {}), 'activity': enriched})
+                    cached = store.get('live', 'detail', a['id']) or {}
+                    if import_all and 'laps' in cached:
+                        splits = await optional(client, 'get_activity_splits', {'activity_id': a['id']})
+                        if isinstance(splits, dict):
+                            cached['laps'] = splits.get('laps', [])
+                    if import_all and 'zones' in cached:
+                        zones = await optional(client, 'get_activity_hr_in_timezones', {'activity_id': a['id']})
+                        if zones is not None:
+                            cached['zones'] = zones
+                    store.put('live', 'detail', a['id'], {**cached, 'activity': enriched})
                 state['completed'] += 1
                 await asyncio.sleep(.2)
+            history_ok = state['failures'] == 0
             devices = await optional(client, 'get_devices')
             if isinstance(devices, list):
                 store.put('live', 'devices', 'all', devices)
@@ -116,6 +136,7 @@ async def run(start: date, end: date, include_health=True, import_all=False):
                         local_date = datetime.now(ZoneInfo(store.setting('profile', {}).get('timezone', 'UTC'))).date().isoformat()
                         capture_prediction(value, local_date)
             if include_health:
+                before_health = state['failures']
                 if import_all:
                     # MCP exposes daily health by date, without a history-discovery API.
                     # Use the earliest observed history rather than querying empty decades.
@@ -129,7 +150,7 @@ async def run(start: date, end: date, include_health=True, import_all=False):
                 for offset in range(count):
                     d = (start + timedelta(days=offset)).isoformat()
                     old = store.get('live', 'health', d)
-                    if old and old.get('_complete') and d < (end - timedelta(days=7)).isoformat():
+                    if not import_all and old and old.get('_complete') and d < (end - timedelta(days=7)).isoformat():
                         state['completed'] += 1; continue
                     h = dict(old or {'date': d})
                     before_failures = state.get('failures', 0)
@@ -137,6 +158,9 @@ async def run(start: date, end: date, include_health=True, import_all=False):
                         value = await optional(client, name, {'date': d})
                         if isinstance(value, dict):
                             h.update(value)
+                            if name == 'get_hrv_data' and number(value.get('avg_overnight_hrv')) is None:
+                                if number(value.get('last_night_avg_hrv_ms')) is not None:
+                                    h['avg_overnight_hrv'] = value['last_night_avg_hrv_ms']
                         elif name == 'get_training_readiness' and isinstance(value, list) and value:
                             h['readiness_score'] = value[-1].get('score')
                             h['recovery_time_hours'] = value[-1].get('recovery_time_hours')
@@ -158,9 +182,12 @@ async def run(start: date, end: date, include_health=True, import_all=False):
                                 h = store.get('live', 'health', d) or {'date': d}
                                 h['weight_kg'] = weight / 1000  # Garmin's body endpoint returns grams.
                                 store.put('live', 'health', d, h)
+                history_ok = history_ok and state['failures'] == before_health
             now = datetime.now(timezone.utc).isoformat()
             store.set_setting('last_sync', now)
             store.set_setting('last_activity_end', max(end.isoformat(), store.setting('last_activity_end', end.isoformat())))
+            if completes_history and history_ok:
+                store.set_setting('full_history_complete', True)
             state['phase'] = 'Completed with warnings' if state['warnings'] else 'Up to date'
     except asyncio.CancelledError:
         state['phase'] = 'Interrupted; cached records are preserved'

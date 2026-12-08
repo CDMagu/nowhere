@@ -112,6 +112,11 @@ export interface Dashboard {
   >;
   week_distance_km: number;
 }
+export interface SyncPreferences {
+  startup_enabled: boolean;
+  startup_days: 7 | 30 | 90;
+  include_health: boolean;
+}
 export interface Status {
   sync: {
     running: boolean;
@@ -123,6 +128,8 @@ export interface Status {
     error: string | null;
   };
   last_sync: string | null;
+  sync_preferences: SyncPreferences;
+  full_history_complete: boolean;
   profile: Profile;
   live_count: number;
   today: string;

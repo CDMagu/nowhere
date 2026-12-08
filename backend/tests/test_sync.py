@@ -1,6 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from backend.app import store, sync
 from backend.app.garmin import NoData, GarminError
 
@@ -87,3 +87,33 @@ def test_sync_captures_prediction_observation_not_historical_import_end(db, monk
     assert snapshot['date'] == datetime.now(ZoneInfo('UTC')).date().isoformat()
     assert snapshot['date_basis'] == 'observed'
     assert snapshot['times']['5k'] == 1500
+
+
+def test_full_history_retry_refreshes_cached_activity_and_health(db, monkeypatch):
+    end = datetime.now(timezone.utc).date()
+    day = (end - timedelta(days=8)).isoformat()
+    store.put('live', 'detail', '1', {'activity': {'id': '1', 'avg_cadence': 150}})
+    store.put('live', 'health', day, {'date': day, '_complete': True, 'total_steps': 5000})
+    store.put('live', 'activity', '2', {'id': '2', 'sport': 'running', 'start_time': day})
+
+    class History(Fake):
+        async def call(self, name, args=None):
+            if name == 'get_activities_by_date':
+                return {'activities': [{'id': 1, 'type': 'running', 'start_time': day}]}
+            if name == 'get_stats' and self.fail:
+                raise GarminError('Temporary health failure')
+            return await super().call(name, args)
+
+    install(monkeypatch, History(fail=True))
+    asyncio.run(sync.run(date(1970, 1, 1), end, import_all=True))
+    assert not store.setting('full_history_complete')
+
+    install(monkeypatch, History())
+    asyncio.run(sync.run(date(1970, 1, 1), end, import_all=True))
+    assert store.setting('full_history_complete')
+    store.put('live', 'detail', '1', {'activity': {'id': '1', 'avg_cadence': 155}})
+    store.put('live', 'health', day, {'date': day, '_complete': True, 'total_steps': 6000})
+    asyncio.run(sync.run(date(1970, 1, 1), end, import_all=True))
+    assert store.get('live', 'detail', '1')['activity']['avg_cadence'] == 170
+    assert store.get('live', 'health', day)['total_steps'] == 10000
+    assert {activity['id'] for activity in store.records('live', 'activity')} == {'1', '2'}
