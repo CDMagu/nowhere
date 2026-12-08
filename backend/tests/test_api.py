@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from backend.app import store
 from backend.app.analytics import normalize
 
@@ -101,6 +101,33 @@ def test_all_history_default_and_explicit_opt_out(client, monkeypatch):
     client.get('/api/status')
     explicit = client.post('/api/sync', json={'import_all':True,'include_health':False}).json()
     assert explicit['import_all'] is True and explicit['start']=='1970-01-01'
+
+def test_startup_sync_waits_for_full_history_and_uses_saved_window(db, monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app import sync
+    from backend.app.main import app
+
+    calls = []
+
+    async def record_sync(start, end, include_health, *, import_all):
+        calls.append((start, end, include_health, import_all))
+        sync.state['running'] = False
+
+    monkeypatch.setattr(sync, 'run', record_sync)
+    with TestClient(app, base_url='http://localhost') as client:
+        prefs = client.get('/api/status').json()['sync_preferences']
+        assert prefs == {'startup_enabled': False, 'startup_days': 7, 'include_health': True}
+        assert client.put('/api/sync/preferences', json={'startup_days': 365}).status_code == 422
+        prefs.update(startup_enabled=True, startup_days=30, include_health=False)
+        assert client.put('/api/sync/preferences', json=prefs).json() == prefs
+    store.set_setting('last_sync', 'previous partial sync')
+    with TestClient(app, base_url='http://localhost') as client:
+        assert client.get('/api/status').json()['sync_preferences'] == prefs
+        assert not calls
+    store.set_setting('full_history_complete', True)
+    with TestClient(app, base_url='http://localhost') as client:
+        end = date.fromisoformat(client.get('/api/status').json()['today'])
+        assert calls == [(end - timedelta(days=29), end, False, False)]
 
 
 def test_custom_measurements_persist_and_reject_unknown_units(client):

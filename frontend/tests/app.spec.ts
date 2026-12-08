@@ -105,6 +105,56 @@ test("profile persistence, imperial units, exports and unconnected live state", 
   }
 });
 
+test("Running shows older imports and refreshes after a fast sync", async ({
+  page,
+  request,
+}) => {
+  const status = await (await request.get("/api/status")).json();
+  const running = await (
+    await request.get("/api/dashboard?source=demo&sport=running&timeframe=all")
+  ).json();
+  const emptyRunning = {
+    ...running,
+    activities: [],
+    fastest_sessions: [],
+  };
+  let synced = false;
+  await page.route("**/api/status", (route) =>
+    route.fulfill({
+      json: {
+        ...status,
+        live_count: running.activities.length,
+        last_sync: synced ? "2026-12-08T12:05:00Z" : "2026-12-08T12:00:00Z",
+      },
+    }),
+  );
+  await page.route("**/api/dashboard?source=live&**", async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get("sport") !== "running") return route.continue();
+    await route.fulfill({
+      json: synced || query.get("timeframe") === "all" ? running : emptyRunning,
+    });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "My Garmin", exact: true }).click();
+  await page.getByRole("button", { name: "Running", exact: true }).click();
+  const noRuns = page.getByRole("heading", { name: "No runs in this period" });
+  await expect(noRuns).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set up Garmin" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Show all time" }).click();
+  await expect(page.getByLabel("Date range")).toHaveValue("all");
+  await expect(page.locator(".activity-name").first()).toBeVisible();
+
+  await page.getByLabel("Date range").selectOption("28");
+  await expect(noRuns).toBeVisible();
+  synced = true;
+  await expect(page.locator(".activity-name").first()).toBeVisible();
+  await expect(noRuns).toHaveCount(0);
+});
+
 test("mobile layout fits and navigation remains usable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

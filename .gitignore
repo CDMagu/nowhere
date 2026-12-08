@@ -22,6 +22,7 @@ docs/
 .private/
 .agents/
 .codex/
+skills-lock.json
 .idea/
 .vscode/
 *.log

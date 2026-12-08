@@ -16,7 +16,13 @@ import {
   Database,
   ArrowRight,
 } from "lucide-react";
-import type { Dashboard, Profile, Source, Status } from "./types";
+import type {
+  Dashboard,
+  Profile,
+  Source,
+  Status,
+  SyncPreferences,
+} from "./types";
 import { api, dateLabel, fmt } from "./utils";
 
 export default function Settings({
@@ -69,8 +75,12 @@ export default function Settings({
     return d.toISOString().slice(0, 10);
   });
   const [end, setEnd] = useState(status.today);
-  const [importAll, setImportAll] = useState(!status.last_sync);
-  const [health, setHealth] = useState(true);
+  const [syncPrefs, setSyncPrefs] = useState<SyncPreferences>(
+    status.sync_preferences,
+  );
+  const [savingSyncPrefs, setSavingSyncPrefs] = useState(false);
+  const [syncPrefsMessage, setSyncPrefsMessage] = useState("");
+  const [syncPrefsError, setSyncPrefsError] = useState("");
   const [setup, setSetup] = useState<"docker" | "native">("docker");
   useEffect(() => setProfile(status.profile), [JSON.stringify(status.profile)]);
   async function save(e: React.FormEvent) {
@@ -86,6 +96,37 @@ export default function Settings({
       setError((e as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+  async function saveSyncPreferences(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingSyncPrefs(true);
+    setSyncPrefsError("");
+    setSyncPrefsMessage("");
+    try {
+      await api("/sync/preferences", {
+        method: "PUT",
+        body: JSON.stringify(syncPrefs),
+      });
+      setSyncPrefsMessage("Sync preferences saved.");
+      await onProfile();
+    } catch (e) {
+      setSyncPrefsError((e as Error).message);
+    } finally {
+      setSavingSyncPrefs(false);
+    }
+  }
+  async function syncFromSettings(allHistory: boolean) {
+    setError("");
+    try {
+      await onSync(
+        allHistory ? undefined : start,
+        allHistory ? undefined : end,
+        syncPrefs.include_health,
+        allHistory,
+      );
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
   async function check() {
@@ -531,35 +572,91 @@ export default function Settings({
           </li>
           <li>
             <strong>Import your history</strong>
-            <p>
-              Import your full activity history, or choose a specific date
-              range.
-            </p>
+            <p>Run the full history import to make startup sync available.</p>
           </li>
         </ol>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={importAll}
-            disabled={status.sync.running}
-            onChange={(e) => setImportAll(e.target.checked)}
-          />
-          Import all available history
-        </label>
+        <form onSubmit={saveSyncPreferences}>
+          <h3>Startup sync</h3>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={syncPrefs.startup_enabled}
+              disabled={savingSyncPrefs}
+              onChange={(e) =>
+                setSyncPrefs({
+                  ...syncPrefs,
+                  startup_enabled: e.target.checked,
+                })
+              }
+            />
+            Sync when the app starts
+          </label>
+          {!status.full_history_complete && (
+            <div className="notice" role="status">
+              <strong>Important:</strong> Startup sync will wait until a full
+              history import succeeds.
+            </div>
+          )}
+          <div className="form-grid">
+            <label>
+              Startup sync timeframe
+              <select
+                value={syncPrefs.startup_days}
+                disabled={!syncPrefs.startup_enabled || savingSyncPrefs}
+                onChange={(e) =>
+                  setSyncPrefs({
+                    ...syncPrefs,
+                    startup_days: Number(
+                      e.target.value,
+                    ) as SyncPreferences["startup_days"],
+                  })
+                }
+              >
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+              </select>
+            </label>
+          </div>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={syncPrefs.include_health}
+              disabled={savingSyncPrefs}
+              onChange={(e) =>
+                setSyncPrefs({ ...syncPrefs, include_health: e.target.checked })
+              }
+            />
+            Include daily health and recovery
+          </label>
+          <button className="button" disabled={savingSyncPrefs}>
+            <Save size={16} /> Save sync preferences
+          </button>
+          {syncPrefsMessage && <p role="status">{syncPrefsMessage}</p>}
+          {syncPrefsError && <p role="alert">{syncPrefsError}</p>}
+        </form>
+        <h3>Manual sync</h3>
         <p className="hint">
-          All history imports every available activity through the To date.
-          Daily health starts at your earliest imported activity or health
-          record; Garmin MCP cannot discover earlier health-only history
-          automatically. Choose custom dates to include earlier health records.
-          New accounts default to all history.
+          A full refresh can take a while. Daily health starts at the earliest
+          known activity or health record. Use selected dates to pull earlier
+          health data.
         </p>
+        <button
+          className="button primary"
+          disabled={busy}
+          onClick={() => syncFromSettings(true)}
+        >
+          <RefreshCw size={16} className={status.sync.running ? "spin" : ""} />
+          {status.full_history_complete
+            ? "Refresh all history"
+            : "Import all history"}
+        </button>
         <div className="form-grid">
           <label>
             From
             <input
               type="date"
               value={start}
-              disabled={importAll}
               max={end}
               required
               onChange={(e) => setStart(e.target.value)}
@@ -570,55 +667,26 @@ export default function Settings({
             <input
               type="date"
               value={end}
-              min={importAll ? undefined : start}
+              min={start}
               max={status.today}
               required
               onChange={(e) => setEnd(e.target.value)}
             />
           </label>
         </div>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={health}
-            onChange={(e) => setHealth(e.target.checked)}
-          />
-          Include daily health and recovery
-        </label>
-        <p className="hint">
-          Health history requires several Garmin requests per day. Large imports
-          can take a while. Successful records are cached, and interrupted
-          activity imports resume on retry with the same dates.
-        </p>
         <button
-          className="button primary"
+          className="button"
           disabled={
-            status.sync.running ||
-            (!importAll && !start) ||
+            busy ||
+            !status.last_sync ||
+            !start ||
             !end ||
-            (!importAll && start > end) ||
+            start > end ||
             end > status.today
           }
-          onClick={async () => {
-            setError("");
-            try {
-              await onSync(
-                importAll ? undefined : start,
-                end,
-                health,
-                importAll,
-              );
-            } catch (e) {
-              setError((e as Error).message);
-            }
-          }}
+          onClick={() => syncFromSettings(false)}
         >
-          <RefreshCw size={16} className={status.sync.running ? "spin" : ""} />
-          {status.sync.running
-            ? "Sync in progress…"
-            : importAll
-              ? "Import all history"
-              : "Sync selected dates"}
+          Sync selected dates
         </button>
         {status.last_sync && (
           <p className="hint">

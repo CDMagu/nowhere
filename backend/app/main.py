@@ -44,6 +44,17 @@ async def lifespan(app):
         sync.state.update(saved)
         if saved.get('running'):
             sync.state.update(running=False, phase='Interrupted; retry sync to resume')
+    preferences = sync_preferences()
+    if preferences.startup_enabled and store.setting('full_history_complete'):
+        end = today()
+        try:
+            await start_sync(SyncRequest(
+                start_date=end - timedelta(days=preferences.startup_days - 1),
+                end_date=end, include_health=preferences.include_health, import_all=False,
+            ))
+        except HTTPException as exc:
+            if not sync.task or sync.task.done():
+                sync.state.update(error=exc.detail, phase='Startup sync skipped')
     yield
     if sync.task and not sync.task.done():
         sync.task.cancel()
@@ -86,6 +97,19 @@ class SyncRequest(BaseModel):
     include_health: bool = True
     import_all: bool | None = None
 
+class SyncPreferences(BaseModel):
+    startup_enabled: bool = False
+    startup_days: Literal[7, 30, 90] = 7
+    include_health: bool = True
+
+def sync_preferences():
+    return SyncPreferences(**store.setting('sync_preferences', {}))
+
+@app.put('/api/sync/preferences')
+def update_sync_preferences(preferences: SyncPreferences):
+    store.set_setting('sync_preferences', preferences.model_dump())
+    return preferences
+
 @app.get('/api/timezones')
 def timezones():
     return sorted(available_timezones() | {'UTC'})
@@ -93,6 +117,7 @@ def timezones():
 @app.get('/api/status')
 def status():
     return {'sync': sync.state, 'last_sync': store.setting('last_sync'), 'profile': store.setting('profile', DEFAULT_PROFILE),
+        'sync_preferences': sync_preferences(), 'full_history_complete': store.setting('full_history_complete', False),
         'live_count': len(store.records('live', 'activity')), 'today': today().isoformat(),
         'mcp_transport': 'http' if os.getenv('GARMIN_MCP_URL') else 'stdio',
         'credentials': credentials.status(), 'garmin_busy': sync.operation_lock.locked() or sync.state['running']}

@@ -104,7 +104,10 @@ export default function App() {
   );
   const [days, setDays] = useState("28");
   const [end, setEnd] = useState("");
-  const [data, setData] = useState<Dashboard | null>(null);
+  const [dashboard, setDashboard] = useState<{
+    query: string;
+    data: Dashboard;
+  } | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -114,6 +117,21 @@ export default function App() {
   const [toast, setToast] = useState("");
   const contentRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
+  const sport =
+    tab === "running" ? "running" : tab === "football" ? "football" : "all";
+  const timeframe = /^\d+$/.test(days) ? `days=${days}` : `timeframe=${days}`;
+  const dashboardQuery = `/dashboard?source=${source}&${timeframe}&sport=${sport}${end ? `&end=${end}` : ""}`;
+  const data = dashboard?.query === dashboardQuery ? dashboard.data : null;
+  const syncRefresh =
+    source === "live" && status
+      ? [
+          status.last_sync,
+          status.sync.running,
+          status.sync.phase,
+          status.sync.imported,
+          status.sync.completed,
+        ].join("|")
+      : "";
   const hasData = Boolean(data);
   useEffect(() => {
     if (reducedMotion || !contentRef.current) return;
@@ -150,37 +168,29 @@ export default function App() {
     const timer = setInterval(() => refreshStatus().catch(() => {}), 3000);
     return () => clearInterval(timer);
   }, [refreshStatus]);
-  const running = status?.sync.running;
-  useEffect(() => {
-    if (running === false) setVersion((v) => v + 1);
-  }, [running]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(""), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
-  const sport =
-    tab === "running" ? "running" : tab === "football" ? "football" : "all";
   useEffect(() => {
     const ctrl = new AbortController();
     setLoading(true);
     setError("");
-    api<Dashboard>(
-      `/dashboard?source=${source}&${/^\d+$/.test(days) ? `days=${days}` : `timeframe=${days}`}&sport=${sport}${end ? `&end=${end}` : ""}`,
-      { signal: ctrl.signal },
-    )
+    api<Dashboard>(dashboardQuery, { signal: ctrl.signal })
       .then((d) => {
-        setData(d);
+        if (ctrl.signal.aborted) return;
+        setDashboard({ query: dashboardQuery, data: d });
         setLoading(false);
       })
       .catch((e) => {
-        if (e.name !== "AbortError") {
+        if (!ctrl.signal.aborted) {
           setError(e.message);
           setLoading(false);
         }
       });
     return () => ctrl.abort();
-  }, [source, days, sport, end, version]);
+  }, [dashboardQuery, syncRefresh, version]);
   function setSource(s: Source) {
     setSourceState(s);
     localStorage.setItem("nowhere-source", s);
@@ -190,7 +200,7 @@ export default function App() {
   async function startSync(
     start?: string,
     finish?: string,
-    health = true,
+    health = status?.sync_preferences.include_health ?? true,
     importAll?: boolean,
   ) {
     await api("/sync", {
@@ -203,8 +213,13 @@ export default function App() {
       }),
     });
     setSource("live");
+    if (importAll) showAllTime();
     await refreshStatus();
-    setToast("Garmin sync started. Your dashboard updates when it finishes.");
+    setToast("Garmin sync started. Pages update as data comes in.");
+  }
+  function showAllTime() {
+    setDays("all");
+    setEnd("");
   }
   const measurementPrefs = measurements(status?.profile);
   const imperial = status?.profile.units === "imperial";
@@ -218,6 +233,21 @@ export default function App() {
     ((data?.week_distance_km || 0) / goal) * 100,
   );
   const summary = data?.summary;
+  const credentials = status?.credentials;
+  const garminAvailable =
+    credentials &&
+    !credentials.disabled &&
+    !credentials.cleanup_required &&
+    (credentials.available || credentials.remote);
+  const needsGarminSetup =
+    status && !status.live_count && !status.last_sync && !garminAvailable;
+  const limitedPeriod = days !== "all" || Boolean(end);
+  const activityLabel =
+    sport === "running"
+      ? "runs"
+      : sport === "football"
+        ? "football sessions"
+        : "activities";
   return (
     <MeasurementContext.Provider value={measurementPrefs}>
       <div className="app-shell">
@@ -335,6 +365,8 @@ export default function App() {
                     setToast(
                       "Authenticate and check your Garmin connection to get started.",
                     );
+                  } else if (status && !status.last_sync) {
+                    setTab("settings");
                   } else startSync().catch((e) => setError(e.message));
                 }}
                 disabled={!!status?.sync.running}
@@ -439,7 +471,7 @@ export default function App() {
                 </button>
               </div>
             )}
-            {loading && (
+            {loading && !data && (
               <div className="loading-line" role="status">
                 Loading your training data…
               </div>
@@ -469,25 +501,45 @@ export default function App() {
                 onSource={setSource}
               />
             ) : (
-              data &&
-              !loading && (
+              data && (
                 <>
                   {source === "live" &&
                     data.activities.length === 0 &&
+                    status &&
+                    !status.sync.running &&
                     tab !== "recovery" &&
                     tab !== "races" && (
                       <section className="card">
                         <Empty
-                          title="Your next chapter starts here"
-                          text="Connect Garmin and import your history, or choose a period containing recorded activities."
+                          title={
+                            needsGarminSetup
+                              ? "Your next chapter starts here"
+                              : `No ${activityLabel} ${limitedPeriod ? "in this period" : "in your imported history"}`
+                          }
+                          text={
+                            needsGarminSetup
+                              ? "Connect Garmin and import your history to see your activities."
+                              : limitedPeriod
+                                ? "Try a wider date range to see earlier activities."
+                                : "Activities appear here when Garmin returns them during a sync."
+                          }
                           action={
-                            <button
-                              className="button primary"
-                              onClick={() => setTab("settings")}
-                            >
-                              Set up Garmin
-                              <ArrowRight size={15} />
-                            </button>
+                            needsGarminSetup ? (
+                              <button
+                                className="button primary"
+                                onClick={() => setTab("settings")}
+                              >
+                                Set up Garmin
+                                <ArrowRight size={15} />
+                              </button>
+                            ) : limitedPeriod ? (
+                              <button
+                                className="button secondary"
+                                onClick={showAllTime}
+                              >
+                                Show all time
+                              </button>
+                            ) : undefined
                           }
                         />
                       </section>

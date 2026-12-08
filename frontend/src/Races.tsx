@@ -122,9 +122,10 @@ export default function Races({
       });
     return () => controller.abort();
   }, [source, data, version]);
+  const savedGoal = races?.goals[selected];
   useEffect(() => {
-    setGoal(races?.goals[selected] ? raceClock(races.goals[selected]) : "");
-  }, [races, selected]);
+    setGoal(savedGoal ? raceClock(savedGoal) : "");
+  }, [savedGoal, selected]);
   const chosen = distances[selected];
   const history =
     races?.history
