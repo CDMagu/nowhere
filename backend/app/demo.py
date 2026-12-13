@@ -1,15 +1,19 @@
 """Deterministic illustrative dataset, regenerated against the user's current date."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+import json
 import random
 from . import store
-from .races import capture_prediction
+from .races import normalize_prediction
 from .analytics import normalize
 
 def seed(today: date):
     if store.setting('demo_date') == today.isoformat() and store.setting('demo_version') == 3:
         return
-    with store.connect() as db:
-        db.execute("DELETE FROM records WHERE source='demo'")
+    rows = []
+
+    def add(kind, ident, payload):
+        rows.append((kind, ident, json.dumps(payload, allow_nan=False)))
+
     rng = random.Random(170)
     for offset in range(180):
         day = today - timedelta(days=offset)
@@ -20,7 +24,7 @@ def seed(today: date):
             'readiness_score': rng.randint(52, 94), 'weight_kg': round(74 + offset * .006 + rng.uniform(-.3, .3), 1),
             'deep_sleep_seconds': 4800, 'rem_sleep_seconds': 6500, 'avg_waking_respiration': round(rng.uniform(13, 16), 1),
             'avg_spo2_percent': rng.randint(96, 99)}
-        store.put('demo', 'health', day.isoformat(), health)
+        add('health', day.isoformat(), health)
         if day.weekday() not in [0, 2, 4, 5, 6]:
             continue
         football = day.weekday() == 5
@@ -47,19 +51,25 @@ def seed(today: date):
             laps.append({'lap_number': i, 'distance_meters': round(length), 'duration_seconds': round(duration * length / distance),
                 'avg_hr_bpm': a['avg_hr_bpm'] + rng.randint(-5, 5)})
             remaining -= length; i += 1
-        store.put('demo', 'activity', ident, a)
-        store.put('demo', 'detail', ident, {'activity': a, 'laps': laps, 'zones': None})
-    store.put('demo', 'devices', 'all', [{'device_name': 'Demo Garmin', 'manufacturer': 'Garmin', 'is_primary': True}])
-    store.put('demo', 'extra', 'get_training_status', {'vo2_max_precise': 49.2, 'training_status': 'PRODUCTIVE', 'acute_load': 415, 'note': 'Illustrative demo values'})
-    store.put('demo', 'extra', 'get_race_predictions', {'date': today.isoformat(), 'data': {'prediction_date': today.isoformat(), 'predictions': {'5K': {'time': '23:42'}, '10K': {'time': '49:18'}, 'half_marathon': {'time': '1:49:30'}, 'marathon': {'time': '3:58:12'}}}})
+        add('activity', ident, a)
+        add('detail', ident, {'activity': a, 'laps': laps, 'zones': None})
+    add('devices', 'all', [{'device_name': 'Demo Garmin', 'manufacturer': 'Garmin', 'is_primary': True}])
+    add('extra', 'get_training_status', {'vo2_max_precise': 49.2, 'training_status': 'PRODUCTIVE', 'acute_load': 415, 'note': 'Illustrative demo values'})
+    add('extra', 'get_race_predictions', {'date': today.isoformat(), 'data': {'prediction_date': today.isoformat(), 'predictions': {'5K': {'time': '23:42'}, '10K': {'time': '49:18'}, 'half_marathon': {'time': '1:49:30'}, 'marathon': {'time': '3:58:12'}}}})
+    captured_at = datetime.now(timezone.utc).isoformat()
     for week in range(17):
         day = today - timedelta(days=week * 7)
-        capture_prediction({'prediction_date': day.isoformat(), 'predictions': {
+        snapshot = normalize_prediction({'prediction_date': day.isoformat(), 'predictions': {
             '5K': {'time_seconds': 1422 + week * 8}, '10K': {'time_seconds': 2958 + week * 18},
-            'half_marathon': {'time_seconds': 6570 + week * 42}, 'marathon': {'time_seconds': 14292 + week * 90}}}, day.isoformat(), 'demo')
-    store.put('demo', 'official_race', 'demo-race-5k', {'id': 'demo-race-5k', 'name': 'Illustrative park 5K',
+            'half_marathon': {'time_seconds': 6570 + week * 42}, 'marathon': {'time_seconds': 14292 + week * 90}}}, day.isoformat())
+        add('race_prediction', snapshot['date'], {**snapshot, 'captured_at': captured_at})
+    add('official_race', 'demo-race-5k', {'id': 'demo-race-5k', 'name': 'Illustrative park 5K',
         'race_date': (today - timedelta(days=14)).isoformat(), 'distance': '5k', 'time_seconds': 1475,
         'timing': 'chip', 'location': 'Demo location', 'notes': 'Synthetic race result', 'activity_id': None})
-    store.put('demo', 'race_goal', '5k', {'distance': '5k', 'time_seconds': 1380})
-    store.set_setting('demo_version', 3)
-    store.set_setting('demo_date', today.isoformat())
+    add('race_goal', '5k', {'distance': '5k', 'time_seconds': 1380})
+    # Readers can keep using the previous dataset until the replacement commits.
+    with store.connect() as db:
+        db.execute("DELETE FROM records WHERE source='demo'")
+        db.executemany("INSERT INTO records VALUES ('demo', ?, ?, ?)", rows)
+        db.executemany('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload',
+                       [('demo_version', json.dumps(3)), ('demo_date', json.dumps(today.isoformat()))])

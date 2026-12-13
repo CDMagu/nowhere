@@ -1,6 +1,6 @@
 import sqlite3
 from datetime import date, timedelta
-from backend.app import store
+from backend.app import demo, store
 from backend.app.analytics import normalize
 
 def test_demo_isolation_and_empty_live(client):
@@ -12,6 +12,20 @@ def test_demo_isolation_and_empty_live(client):
     assert all(a['id'].startswith('demo-') for a in demo['activities'])
     assert client.get('/api/dashboard?source=invalid').status_code == 422
     assert client.get('/api/dashboard?days=0').status_code == 422
+
+def test_demo_refresh_keeps_previous_race_readable(db, monkeypatch):
+    demo.seed(date(2024, 3, 31))
+    original = store.get('demo', 'official_race', 'demo-race-5k')
+    normalize_activity = demo.normalize
+
+    def observe_during_refresh(activity):
+        assert store.get('demo', 'official_race', 'demo-race-5k') == original
+        return normalize_activity(activity)
+
+    monkeypatch.setattr(demo, 'normalize', observe_during_refresh)
+    demo.seed(date(2024, 4, 1))
+    assert store.get('demo', 'official_race', 'demo-race-5k')['race_date'] == '2024-03-18'
+    assert store.setting('demo_date') == '2024-04-01'
 
 def test_profile_persists_and_validates_timezone(client):
     profile = client.get('/api/status').json()['profile']
