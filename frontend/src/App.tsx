@@ -5,6 +5,7 @@ import {
   convertedMeasurement,
 } from "./measurements";
 import { useReducedMotion } from "./motion";
+import { FIRST_END_DATE, stepPeriod, type PeriodEnd } from "./periodNavigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity as ActivityIcon,
@@ -12,6 +13,8 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
   Footprints,
   Heart,
@@ -103,7 +106,7 @@ export default function App() {
       : "demo",
   );
   const [days, setDays] = useState("28");
-  const [end, setEnd] = useState("");
+  const [{ end }, setPeriodEnd] = useState<PeriodEnd>({ end: "" });
   const [dashboard, setDashboard] = useState<{
     query: string;
     data: Dashboard;
@@ -120,6 +123,9 @@ export default function App() {
   const sport =
     tab === "running" ? "running" : tab === "football" ? "football" : "all";
   const timeframe = /^\d+$/.test(days) ? `days=${days}` : `timeframe=${days}`;
+  const today = status?.today;
+  const endDate = end || today || "";
+  const followingToday = end ? undefined : today;
   const dashboardQuery = `/dashboard?source=${source}&${timeframe}&sport=${sport}${end ? `&end=${end}` : ""}`;
   const data = dashboard?.query === dashboardQuery ? dashboard.data : null;
   const syncRefresh =
@@ -158,7 +164,9 @@ export default function App() {
     return () => animations.forEach((animation) => animation.cancel());
   }, [tab, hasData, reducedMotion]);
   const refreshStatus = useCallback(async () => {
-    setStatus(await api<Status>("/status"));
+    const next = await api<Status>("/status");
+    setStatus(next);
+    setPeriodEnd((period) => (period.end >= next.today ? { end: "" } : period));
   }, []);
   useEffect(() => {
     refreshStatus().catch((e) => {
@@ -190,7 +198,11 @@ export default function App() {
         }
       });
     return () => ctrl.abort();
-  }, [dashboardQuery, syncRefresh, version]);
+  }, [dashboardQuery, followingToday, syncRefresh, version]);
+  function navigatePeriod(direction: -1 | 1) {
+    if (today)
+      setPeriodEnd((period) => stepPeriod(period, days, today, direction));
+  }
   function setSource(s: Source) {
     setSourceState(s);
     localStorage.setItem("nowhere-source", s);
@@ -219,7 +231,7 @@ export default function App() {
   }
   function showAllTime() {
     setDays("all");
-    setEnd("");
+    setPeriodEnd({ end: "" });
   }
   const measurementPrefs = measurements(status?.profile);
   const imperial = status?.profile.units === "imperial";
@@ -404,7 +416,10 @@ export default function App() {
                     <select
                       aria-label="Date range"
                       value={days}
-                      onChange={(e) => setDays(e.target.value)}
+                      onChange={(e) => {
+                        setDays(e.target.value);
+                        setPeriodEnd((period) => ({ end: period.end }));
+                      }}
                     >
                       <option value="daily">Daily</option>
                       <option value="7">Last 7 days</option>
@@ -423,11 +438,55 @@ export default function App() {
                     <input
                       aria-label="Period end date"
                       type="date"
-                      value={end || status?.today || ""}
-                      max={status?.today}
-                      onChange={(e) => setEnd(e.target.value)}
+                      value={endDate}
+                      min={FIRST_END_DATE}
+                      max={today}
+                      onChange={(e) => {
+                        if (!e.target.validity.valid) return;
+                        const date = e.target.value;
+                        setPeriodEnd({ end: date === today ? "" : date });
+                      }}
                     />
                   </label>
+                  <div
+                    className="period-navigation"
+                    role="group"
+                    aria-label="Period navigation"
+                  >
+                    {days !== "all" && (
+                      <>
+                        <button
+                          className="icon-button"
+                          aria-label="Previous period"
+                          disabled={!today || endDate <= FIRST_END_DATE}
+                          onClick={() => navigatePeriod(-1)}
+                        >
+                          <ChevronLeft size={17} aria-hidden="true" />
+                        </button>
+                        <button
+                          className="icon-button"
+                          aria-label="Next period"
+                          disabled={!today || endDate >= today}
+                          onClick={() => navigatePeriod(1)}
+                        >
+                          <ChevronRight size={17} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      className="button secondary period-today"
+                      disabled={!today || endDate >= today}
+                      onClick={() => setPeriodEnd({ end: "" })}
+                    >
+                      Today
+                    </button>
+                  </div>
+                  <span className="period-range" role="status">
+                    {data &&
+                      (data.start === data.end
+                        ? dateLabel(data.end, true)
+                        : `${dateLabel(data.start, true)} – ${dateLabel(data.end, true)}`)}
+                  </span>
                 </div>
               )}
             </div>

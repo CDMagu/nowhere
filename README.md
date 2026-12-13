@@ -69,6 +69,7 @@ This is an independent project, not an official Garmin product. Garmin access an
 - Weekly charts follow calendar weeks; boundary weeks may be partial. Your running goal uses Monday through today in your chosen timezone.
 - Garmin's recorded local activity dates are preserved. Your profile timezone determines today and import defaults.
 - Biweekly means a rolling 14-day window. Monthly, six-month and yearly windows use calendar-month boundaries ending on your chosen date.
+- Use Previous period and Next period to move the end date by the selected range. Month and year steps keep your chosen day when possible. Today returns to the current date in your profile timezone. With All time selected, use the date picker to browse history up to a specific date.
 - Race prediction history builds during sync or **Refresh predictions**; current MCP predictions cannot be
   backfilled. Garmin-provided prediction dates are kept; undated estimates use
   the observation date. One snapshot is kept per date, updated on repeat syncs.

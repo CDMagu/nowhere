@@ -417,6 +417,19 @@ main {
   font-size: 0.75rem;
   background: var(--surface);
 }
+.period-navigation {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.period-navigation .period-today {
+  padding: 7px 10px;
+  font-size: 0.75rem;
+}
+.period-range {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
 .demo-banner {
   display: flex;
   align-items: center;
@@ -2549,6 +2562,7 @@ summary:focus-visible {
 }
 @media (max-width: 600px) {
   .icon-button,
+  .period-navigation .period-today,
   .avatar.small {
     min-width: 44px;
     min-height: 44px;

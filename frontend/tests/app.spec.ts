@@ -1,4 +1,180 @@
 import { test, expect } from "@playwright/test";
+import { stepPeriod } from "../src/periodNavigation";
+
+test("period steps use each preset's interval and retain the preferred day", () => {
+  const today = "2024-03-31";
+  for (const [preset, end] of Object.entries({
+    daily: "2024-03-30",
+    "7": "2024-03-24",
+    biweekly: "2024-03-17",
+    "28": "2024-03-03",
+    "90": "2024-01-01",
+    monthly: "2024-02-29",
+    six_months: "2023-09-30",
+    year: "2023-03-31",
+    all: "",
+  })) {
+    const previous = stepPeriod({ end: "" }, preset, today, -1);
+    expect(previous.end, preset).toBe(end);
+    expect(stepPeriod(previous, preset, today, 1).end, preset).toBe("");
+  }
+  const fromLeapDay = stepPeriod(
+    { end: "2024-02-29" },
+    "year",
+    "2025-12-01",
+    -1,
+  );
+  expect(fromLeapDay.end).toBe("2023-02-28");
+  expect(stepPeriod(fromLeapDay, "year", "2025-12-01", 1).end).toBe(
+    "2024-02-29",
+  );
+  const earliest = stepPeriod({ end: "1970-01-31" }, "monthly", today, -1);
+  expect(earliest.end).toBe("1970-01-01");
+  expect(stepPeriod(earliest, "monthly", today, 1).end).toBe("1970-02-28");
+});
+
+test.describe("period navigation", () => {
+  test.use({
+    timezoneId: "America/Los_Angeles",
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("steps through ranges and returns to the profile's today", async ({
+    page,
+  }) => {
+    let today = "2025-04-10";
+    await page.route("**/api/status", async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...status,
+          today,
+          profile: { ...status.profile, timezone: "Pacific/Auckland" },
+        },
+      });
+    });
+    await page.route("**/api/dashboard?*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.has("end")) return route.continue();
+      url.searchParams.set("end", today);
+      await route.fulfill({ response: await route.fetch({ url: url.href }) });
+    });
+    await page.goto("/");
+    const end = page.getByLabel("Period end date");
+    const preset = page.getByLabel("Date range");
+    const previous = page.getByRole("button", { name: "Previous period" });
+    const next = page.getByRole("button", { name: "Next period" });
+    const jumpToToday = page.getByRole("button", {
+      name: "Today",
+      exact: true,
+    });
+    await expect(end).toHaveValue(today);
+    await expect(next).toBeDisabled();
+    await expect(jumpToToday).toBeDisabled();
+    await page.getByRole("button", { name: "My Garmin" }).click();
+    await page.getByRole("button", { name: "Running", exact: true }).click();
+    await preset.selectOption("monthly");
+    await end.fill("2025-03-31");
+    const february = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/dashboard" &&
+        url.searchParams.get("end") === "2025-02-28"
+      );
+    });
+    await previous.press("Enter");
+    const result = await february;
+    expect(result.ok()).toBeTruthy();
+    expect(
+      Object.fromEntries(new URL(result.url()).searchParams),
+    ).toMatchObject({
+      source: "live",
+      sport: "running",
+      timeframe: "monthly",
+    });
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "29 January 2025 – 28 February 2025" }),
+    ).toBeVisible();
+    await next.click();
+    await expect(end).toHaveValue("2025-03-31");
+    await next.click();
+    await expect(end).toHaveValue(today);
+    await expect(next).toBeDisabled();
+
+    await preset.selectOption("7");
+    await previous.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect(end).toHaveValue("2025-03-27");
+    await expect(
+      page.getByText("21 March 2025 – 27 March 2025", { exact: true }),
+    ).toBeVisible();
+    await preset.selectOption("all");
+    await expect(previous).toHaveCount(0);
+    await expect(next).toHaveCount(0);
+    const defaultRange = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return (
+        url.pathname === "/api/dashboard" &&
+        url.searchParams.get("timeframe") === "all" &&
+        !url.searchParams.has("end")
+      );
+    });
+    await jumpToToday.click();
+    await defaultRange;
+    await expect(end).toHaveValue(today);
+
+    await preset.selectOption("year");
+    await end.fill("1970-01-02");
+    await previous.click();
+    await expect(end).toHaveValue("1970-01-01");
+    await expect(previous).toBeDisabled();
+    await expect(next).toBeEnabled();
+
+    await end.fill("2025-04-09");
+    today = "2025-04-08";
+    await expect(end).toHaveValue(today);
+    await expect(jumpToToday).toBeDisabled();
+    await expect(page.getByText(/– 8 April 2025$/)).toBeVisible();
+
+    for (const theme of ["light", "dark"]) {
+      await page.getByLabel("Appearance").selectOption(theme);
+      await expect(previous).toBeInViewport();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    }
+  });
+
+  test("a failed period request leaves the date controls available", async ({
+    page,
+  }) => {
+    await page.route("**/api/dashboard?*", async (route) => {
+      if (!new URL(route.request().url()).searchParams.has("end"))
+        return route.continue();
+      await route.fulfill({
+        status: 503,
+        json: { detail: "Training data unavailable" },
+      });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Previous period" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Training data unavailable",
+    );
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await expect(
+      page.getByText("Total distance", { exact: true }),
+    ).toBeVisible();
+  });
+});
 
 test("overview, running, football, recovery and session details", async ({
   page,
