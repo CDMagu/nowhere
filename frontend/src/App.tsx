@@ -239,6 +239,7 @@ export default function App() {
     status?.profile.first_name || (source === "demo" ? "Alex" : "athlete");
   const health = data?.health.at(-1);
   const goal = status?.profile.weekly_goal_km || 30;
+  const goalIsCurrent = Boolean(today && data?.week_distance_date === today);
   const weekDistance = data?.week_distance_km ?? 0;
   const goalRemaining = Math.max(0, goal - weekDistance);
   const goalProgress = Math.min(100, (weekDistance / goal) * 100);
@@ -696,7 +697,7 @@ export default function App() {
                                   <span>⚽</span>
                                 </div>
                               </div>
-                            ) : (
+                            ) : goalIsCurrent ? (
                               <>
                                 <div
                                   className="goal-circle"
@@ -738,6 +739,12 @@ export default function App() {
                                       : ` · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left after today`)}
                                 </div>
                               </>
+                            ) : (
+                              <p role="status">
+                                {error
+                                  ? "Weekly goal progress unavailable."
+                                  : "Loading weekly goal progress…"}
+                              </p>
                             )}
                             <button
                               onClick={() =>

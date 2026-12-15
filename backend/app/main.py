@@ -166,11 +166,12 @@ def update_profile(profile: Profile):
 
 @app.get('/api/dashboard')
 def get_dashboard(source: Source = 'demo', days: int = Query(28, ge=1, le=3650), sport: Literal['all', 'running', 'football'] = 'all', end: date | None = None, timeframe: Literal['daily', 'biweekly', 'monthly', 'six_months', 'year', 'all'] | None = None):
-    end = end or today()
-    if not date(1970, 1, 1) <= end <= today():
+    current = today()
+    end = end or current
+    if not date(1970, 1, 1) <= end <= current:
         raise HTTPException(422, 'Choose an end date between 1970 and today.')
     if source == 'demo':
-        seed(today())
+        seed(current)
     activities = [normalize(a) for a in store.records(source, 'activity')]
     overrides = store.setting('sport_overrides', {})
     if source == 'live':
@@ -198,9 +199,12 @@ def get_dashboard(source: Source = 'demo', days: int = Query(28, ge=1, le=3650),
 
     result.update(source=source, devices=store.get(source, 'devices', 'all') or [], extras=store.named_records(source, 'extra'))
     # This week's goal always uses the actual local calendar week.
-    current = today()
     monday = (current - timedelta(days=current.weekday())).isoformat()
-    result['week_distance_km'] = round(sum((a.get('distance_meters') or 0) / 1000 for a in activities if a['sport'] == 'running' and monday <= a['start_time'][:10] <= current.isoformat()), 2)
+    result['week_distance_date'] = current.isoformat()
+    result['week_distance_km'] = sum(
+        a.get('distance_meters') or 0 for a in activities
+        if a['sport'] == 'running' and monday <= a['start_time'][:10] <= result['week_distance_date']
+    ) / 1000
     return result
 
 @app.get('/api/activities/{ident}')

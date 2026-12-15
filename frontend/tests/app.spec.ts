@@ -8,6 +8,7 @@ test("weekly goal shows remaining distance and uses the profile's current week",
   let today = "2025-04-12";
   let units = "metric";
   let weeklyDistance = 24;
+  let refreshFails = false;
   await page.route("**/api/status", async (route) => {
     const response = await route.fetch();
     const status = await response.json();
@@ -21,11 +22,19 @@ test("weekly goal shows remaining distance and uses the profile's current week",
     });
   });
   await page.route("**/api/dashboard?*", async (route) => {
+    if (refreshFails) {
+      await route.fulfill({ status: 503, json: { detail: "Refresh failed" } });
+      return;
+    }
     const response = await route.fetch();
     const dashboard = await response.json();
     await route.fulfill({
       response,
-      json: { ...dashboard, week_distance_km: weeklyDistance },
+      json: {
+        ...dashboard,
+        week_distance_km: weeklyDistance,
+        week_distance_date: today,
+      },
     });
   });
 
@@ -46,7 +55,7 @@ test("weekly goal shows remaining distance and uses the profile's current week",
   await page.reload();
   await expect(card).toContainText("3.7 mi remaining · Last day this week");
 
-  weeklyDistance = 29.99;
+  weeklyDistance = 29.996;
   await page.reload();
   await expect(card).toContainText("Less than 0.1 mi remaining");
   await expect(card).toContainText("99%");
@@ -55,6 +64,11 @@ test("weekly goal shows remaining distance and uses the profile's current week",
   await page.reload();
   await expect(card).toContainText("Goal reached · Last day this week");
   await expect(card).toContainText("100%");
+
+  refreshFails = true;
+  today = "2025-04-14";
+  await expect(card).toContainText("Weekly goal progress unavailable.");
+  await expect(card).not.toContainText("Goal reached");
 });
 
 test("period steps use each preset's interval and retain the preferred day", () => {

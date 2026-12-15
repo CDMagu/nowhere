@@ -111,6 +111,7 @@ export interface Dashboard {
     { state: string; message: string; checked_at: string }
   >;
   week_distance_km: number;
+  week_distance_date: string;
 }
 export interface SyncPreferences {
   startup_enabled: boolean;
