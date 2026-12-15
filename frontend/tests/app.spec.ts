@@ -1,6 +1,62 @@
 import { test, expect } from "@playwright/test";
 import { stepPeriod } from "../src/periodNavigation";
 
+test("weekly goal shows remaining distance and uses the profile's current week", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2025-04-07T12:00:00Z"));
+  let today = "2025-04-12";
+  let units = "metric";
+  let weeklyDistance = 24;
+  await page.route("**/api/status", async (route) => {
+    const response = await route.fetch();
+    const status = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...status,
+        today,
+        profile: { ...status.profile, units, weekly_goal_km: 30 },
+      },
+    });
+  });
+  await page.route("**/api/dashboard?*", async (route) => {
+    const response = await route.fetch();
+    const dashboard = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...dashboard, week_distance_km: weeklyDistance },
+    });
+  });
+
+  const card = page.locator(".goal-card");
+  await page.goto("/");
+  await expect(card).toContainText("6.0 km remaining · 1 day left after today");
+  await page.getByLabel("Period end date").fill("2025-04-01");
+  await page.getByRole("button", { name: "Running", exact: true }).click();
+  await expect(card).toContainText("6.0 km remaining · 1 day left after today");
+
+  weeklyDistance = 0;
+  today = "2025-04-14";
+  await expect(card).toContainText("30.0 km remaining · 6 days left after today");
+
+  today = "2025-04-13";
+  units = "imperial";
+  weeklyDistance = 24;
+  await page.reload();
+  await expect(card).toContainText("3.7 mi remaining · Last day this week");
+
+  weeklyDistance = 29.99;
+  await page.reload();
+  await expect(card).toContainText("Less than 0.1 mi remaining");
+  await expect(card).toContainText("99%");
+
+  weeklyDistance = 31;
+  await page.reload();
+  await expect(card).toContainText("Goal reached · Last day this week");
+  await expect(card).toContainText("100%");
+});
+
 test("period steps use each preset's interval and retain the preferred day", () => {
   const today = "2024-03-31";
   for (const [preset, end] of Object.entries({
