@@ -60,7 +60,7 @@ test("weekly goal shows remaining distance and uses the profile's current week",
   await expect(card).toContainText("Less than 0.1 mi remaining");
   await expect(card).toContainText("99%");
 
-  weeklyDistance = 31;
+  weeklyDistance = 29.999999999999996;
   await page.reload();
   await expect(card).toContainText("Goal reached · Last day this week");
   await expect(card).toContainText("100%");

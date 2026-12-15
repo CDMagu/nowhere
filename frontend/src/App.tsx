@@ -243,7 +243,8 @@ export default function App() {
   const weekDistance = data?.week_distance_km ?? 0;
   const goalRemaining = Math.max(0, goal - weekDistance);
   const goalProgress = Math.min(100, (weekDistance / goal) * 100);
-  const goalReached = goalRemaining === 0;
+  // Allow for floating-point error in the total and the kilometres conversion.
+  const goalReached = goalRemaining <= goal * Number.EPSILON * 4;
   const remainingDistance = distance(goalRemaining * 1000, imperial);
   const weekday = today ? new Date(`${today}T00:00:00Z`).getUTCDay() : null;
   const daysLeft = weekday === null ? null : (7 - weekday) % 7;
