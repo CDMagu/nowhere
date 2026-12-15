@@ -66,7 +66,7 @@ This is an independent project, not an official Garmin product. Garmin access an
 
 - Summary pace uses measured distance and duration; overview pace includes runs only. Summary heart rate is weighted by recorded duration.
 - Analysis means are per-record averages and labelled accordingly. Missing measurements remain blank rather than becoming zero.
-- Weekly charts follow calendar weeks; boundary weeks may be partial. Your running goal uses Monday through today in your chosen timezone.
+- Weekly charts follow calendar weeks; boundary weeks may be partial. Your running goal uses Monday through today in your chosen timezone. The goal card shows the distance still needed and how many days follow today before the week ends on Sunday.
 - Garmin's recorded local activity dates are preserved. Your profile timezone determines today and import defaults.
 - Biweekly means a rolling 14-day window. Monthly, six-month and yearly windows use calendar-month boundaries ending on your chosen date.
 - Use Previous period and Next period to move the end date by the selected range. Month and year steps keep your chosen day when possible. Today returns to the current date in your profile timezone. With All time selected, use the date picker to browse history up to a specific date.

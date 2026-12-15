@@ -125,7 +125,6 @@ export default function App() {
   const timeframe = /^\d+$/.test(days) ? `days=${days}` : `timeframe=${days}`;
   const today = status?.today;
   const endDate = end || today || "";
-  const followingToday = end ? undefined : today;
   const dashboardQuery = `/dashboard?source=${source}&${timeframe}&sport=${sport}${end ? `&end=${end}` : ""}`;
   const data = dashboard?.query === dashboardQuery ? dashboard.data : null;
   const syncRefresh =
@@ -198,7 +197,7 @@ export default function App() {
         }
       });
     return () => ctrl.abort();
-  }, [dashboardQuery, followingToday, syncRefresh, version]);
+  }, [dashboardQuery, today, syncRefresh, version]);
   function navigatePeriod(direction: -1 | 1) {
     if (today)
       setPeriodEnd((period) => stepPeriod(period, days, today, direction));
@@ -240,10 +239,15 @@ export default function App() {
     status?.profile.first_name || (source === "demo" ? "Alex" : "athlete");
   const health = data?.health.at(-1);
   const goal = status?.profile.weekly_goal_km || 30;
-  const goalProgress = Math.min(
-    100,
-    ((data?.week_distance_km || 0) / goal) * 100,
-  );
+  const goalIsCurrent = Boolean(today && data?.week_distance_date === today);
+  const weekDistance = data?.week_distance_km ?? 0;
+  const goalRemaining = Math.max(0, goal - weekDistance);
+  const goalProgress = Math.min(100, (weekDistance / goal) * 100);
+  // Allow for floating-point error in the total and the kilometres conversion.
+  const goalReached = goalRemaining <= goal * Number.EPSILON * 4;
+  const remainingDistance = distance(goalRemaining * 1000, imperial);
+  const weekday = today ? new Date(`${today}T00:00:00Z`).getUTCDay() : null;
+  const daysLeft = weekday === null ? null : (7 - weekday) % 7;
   const summary = data?.summary;
   const credentials = status?.credentials;
   const garminAvailable =
@@ -685,7 +689,7 @@ export default function App() {
                             <p>
                               {tab === "football"
                                 ? "See your football effort alongside the miles. Every session is part of your training story."
-                                : "Small, consistent efforts build something bigger. Here’s your running goal this week."}
+                                : "Running distance from Monday to today."}
                             </p>
                             {tab === "football" ? (
                               <div className="football-art" aria-hidden="true">
@@ -694,7 +698,7 @@ export default function App() {
                                   <span>⚽</span>
                                 </div>
                               </div>
-                            ) : (
+                            ) : goalIsCurrent ? (
                               <>
                                 <div
                                   className="goal-circle"
@@ -706,7 +710,12 @@ export default function App() {
                                 >
                                   <div>
                                     <strong>
-                                      {Math.round(goalProgress)}
+                                      {goalReached
+                                        ? 100
+                                        : Math.min(
+                                            99,
+                                            Math.round(goalProgress),
+                                          )}
                                       <small>%</small>
                                     </strong>
                                     <span>of weekly goal</span>
@@ -714,10 +723,7 @@ export default function App() {
                                 </div>
                                 <div className="goal-distance">
                                   <strong>
-                                    {distance(
-                                      (data.week_distance_km || 0) * 1000,
-                                      imperial,
-                                    )}
+                                    {distance(weekDistance * 1000, imperial)}
                                   </strong>
                                   <span>
                                     {" "}
@@ -725,12 +731,21 @@ export default function App() {
                                   </span>
                                 </div>
                                 <div className="goal-subtitle">
-                                  Monday to today ·{" "}
-                                  {goalProgress >= 100
-                                    ? "Goal reached. Nicely done."
-                                    : "One run at a time."}
+                                  {goalReached
+                                    ? "Goal reached"
+                                    : `${Number(remainingDistance) === 0 ? "Less than 0.1" : remainingDistance} ${unit} remaining`}
+                                  {daysLeft !== null &&
+                                    (daysLeft === 0
+                                      ? " · Last day this week"
+                                      : ` · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left after today`)}
                                 </div>
                               </>
+                            ) : (
+                              <p role="status">
+                                {error
+                                  ? "Weekly goal progress unavailable."
+                                  : "Loading weekly goal progress…"}
+                              </p>
                             )}
                             <button
                               onClick={() =>

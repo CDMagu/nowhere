@@ -27,6 +27,16 @@ def test_demo_refresh_keeps_previous_race_readable(db, monkeypatch):
     assert store.get('demo', 'official_race', 'demo-race-5k')['race_date'] == '2024-03-18'
     assert store.setting('demo_date') == '2024-04-01'
 
+def test_weekly_goal_distance_keeps_metres_outside_selected_window(client):
+    today = client.get('/api/status').json()['today']
+    store.put('live', 'activity', 1, normalize({
+        'id': 1, 'type': 'running', 'start_time': today, 'distance_meters': 29996,
+    }))
+    data = client.get('/api/dashboard?source=live&timeframe=daily&end=2024-03-01').json()
+    assert data['activities'] == []
+    assert data['week_distance_date'] == today
+    assert data['week_distance_km'] == 29.996
+
 def test_profile_persists_and_validates_timezone(client):
     profile = client.get('/api/status').json()['profile']
     profile.update(first_name=' Sam ', garmin_model='Unknown model', height_cm=180, weight_kg=75, age=30, units='imperial')
