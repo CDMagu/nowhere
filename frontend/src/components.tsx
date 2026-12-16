@@ -7,7 +7,10 @@ import {
 import { useReducedMotion } from "./motion";
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowDownRight,
+  ArrowUp,
+  ArrowUpDown,
   ArrowUpRight,
   ArrowRight,
   Activity as ActivityIcon,
@@ -302,6 +305,45 @@ export function Empty({
   );
 }
 
+const activitySortColumns = [
+  {
+    key: "start_time",
+    label: "Activity date",
+    compactLabel: "Activity",
+    initial: "descending",
+  },
+  { key: "distance_meters", label: "Distance", initial: "descending" },
+  {
+    key: "duration_seconds",
+    label: "Duration",
+    compactLabel: "Time",
+    initial: "descending",
+  },
+  { key: "pace_seconds_km", label: "Pace", initial: "ascending" },
+  { key: "avg_hr_bpm", label: "Avg. HR", initial: "descending" },
+] as const;
+
+type ActivitySortKey = (typeof activitySortColumns)[number]["key"];
+
+function activitySortValue(activity: Activity, key: ActivitySortKey) {
+  if (key === "start_time") {
+    // Compare recorded local times consistently across Garmin and demo formats.
+    return (
+      activity.start_time.replace(
+        /^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):/,
+        (_, date: string, hour: string) => `${date}T${hour.padStart(2, "0")}:`,
+      ) || null
+    );
+  }
+  const value = activity[key];
+  if (
+    key === "pace_seconds_km" &&
+    (activity.sport === "football" || value === 0)
+  )
+    return null;
+  return present(value) ? value : null;
+}
+
 export function ActivityTable({
   activities,
   source,
@@ -320,12 +362,26 @@ export function ActivityTable({
   const [query, setQuery] = useState("");
   const [sport, setSport] = useState("all");
   const [selected, setSelected] = useState<string[]>([]);
+  const [sort, setSort] = useState<{
+    key: ActivitySortKey;
+    direction: "ascending" | "descending";
+  }>({ key: "start_time", direction: "descending" });
   useEffect(() => setSelected([]), [source]);
   const filtered = activities.filter(
     (a) =>
       (sport === "all" || a.sport === sport) &&
       `${a.name} ${a.type}`.toLowerCase().includes(query.toLowerCase()),
   );
+  if (!compact) {
+    filtered.sort((a, b) => {
+      const left = activitySortValue(a, sort.key);
+      const right = activitySortValue(b, sort.key);
+      if (left === null) return right === null ? 0 : 1;
+      if (right === null) return -1;
+      const order = left < right ? -1 : left > right ? 1 : 0;
+      return sort.direction === "ascending" ? order : -order;
+    });
+  }
   return (
     <section className="card activity-card">
       <div className="card-heading">
@@ -394,11 +450,48 @@ export function ActivityTable({
                     <span className="sr-only">Compare</span>
                   </th>
                 )}
-                <th>Activity</th>
-                <th>Distance</th>
-                <th>Time</th>
-                <th>Pace</th>
-                <th>Avg. HR</th>
+                {activitySortColumns.map((column) => {
+                  const { key, label, initial } = column;
+                  if (compact)
+                    return (
+                      <th key={key}>
+                        {"compactLabel" in column ? column.compactLabel : label}
+                      </th>
+                    );
+                  const direction =
+                    sort.key === key ? sort.direction : undefined;
+                  const Arrow =
+                    direction === "ascending"
+                      ? ArrowUp
+                      : direction === "descending"
+                        ? ArrowDown
+                        : ArrowUpDown;
+                  return (
+                    <th
+                      key={key}
+                      scope="col"
+                      aria-sort={direction}
+                      className="activity-sort-heading"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSort({
+                            key,
+                            direction:
+                              direction === "ascending"
+                                ? "descending"
+                                : direction === "descending"
+                                  ? "ascending"
+                                  : initial,
+                          })
+                        }
+                      >
+                        {label} <Arrow size={14} aria-hidden="true" />
+                      </button>
+                    </th>
+                  );
+                })}
                 <th>
                   <span className="sr-only">Details</span>
                 </th>

@@ -16,6 +16,7 @@ The documented installation targets are Windows, macOS and Linux. Local automate
 - Running distance, pace, heart rate, cadence, elevation, power, training load/effect and running dynamics when recorded.
 - Football distance, duration, heart rate, maximum speed, calories and training load. You can classify an activity as football locally.
 - Activity details, lap splits, heart-rate zones and comparisons of up to three sessions.
+- In Activities, select a column heading to sort by date, distance, duration, pace or average heart rate. Select it again to reverse the order. Missing values stay at the bottom.
 - Sleep, HRV, resting heart rate, weight, recovery and other returned health measurements.
 - Race centre for 5K, 10K, half marathon and marathon: saved Garmin prediction
   trends, finish-time goals and target pace, official race logs, personal bests,

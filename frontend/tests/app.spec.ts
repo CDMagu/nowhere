@@ -287,6 +287,122 @@ test("overview, running, football, recovery and session details", async ({
   expect(errors).toEqual([]);
 });
 
+test("activity headings sort the filtered log and keep missing values at the bottom", async ({
+  page,
+}) => {
+  const activity = (name: string, day: string, values: object = {}) => ({
+    id: name,
+    name,
+    start_time: `2025-04-${day}T08:00:00`,
+    sport: "running",
+    type: "running",
+    ...values,
+  });
+  await page.route("**/api/dashboard?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        activities: [
+          activity("Missing metrics run", "04"),
+          activity("Long run", "03", {
+            start_time: "2025-04-03 18:00:00",
+            distance_meters: 10000,
+            duration_seconds: 3200,
+            pace_seconds_km: 320,
+            avg_hr_bpm: 140,
+          }),
+          activity("Football match", "03", {
+            start_time: "2025-04-03T8:00:00",
+            sport: "football",
+            type: "soccer",
+            distance_meters: 8000,
+            duration_seconds: 4000,
+            pace_seconds_km: 500,
+            avg_hr_bpm: 170,
+          }),
+          activity("Fast run", "01", {
+            distance_meters: 5000,
+            duration_seconds: 1200,
+            pace_seconds_km: 240,
+            avg_hr_bpm: 160,
+          }),
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Activities", exact: true }).click();
+  const dates = page.getByRole("columnheader", { name: "Activity date" });
+  const names = page.locator("tbody .activity-name strong");
+  await expect(dates).toHaveAttribute("aria-sort", "descending");
+  await expect(names).toHaveText([
+    "Missing metrics run",
+    "Long run",
+    "Football match",
+    "Fast run",
+  ]);
+  await dates.getByRole("button").press("Enter");
+  await expect(dates).toHaveAttribute("aria-sort", "ascending");
+  await expect(names).toHaveText([
+    "Fast run",
+    "Football match",
+    "Long run",
+    "Missing metrics run",
+  ]);
+
+  for (const [label, direction, first, last] of [
+    [
+      "Distance",
+      "descending",
+      ["Long run", "Football match", "Fast run"],
+      ["Missing metrics run"],
+    ],
+    [
+      "Duration",
+      "descending",
+      ["Football match", "Long run", "Fast run"],
+      ["Missing metrics run"],
+    ],
+    [
+      "Pace",
+      "ascending",
+      ["Fast run", "Long run"],
+      ["Missing metrics run", "Football match"],
+    ],
+    [
+      "Avg. HR",
+      "descending",
+      ["Football match", "Fast run", "Long run"],
+      ["Missing metrics run"],
+    ],
+  ] as const) {
+    const header = page.getByRole("columnheader", { name: label, exact: true });
+    await header.getByRole("button").click();
+    await expect(header).toHaveAttribute("aria-sort", direction);
+    await expect(names).toHaveText([...first, ...last]);
+    await header.getByRole("button").click();
+    await expect(header).toHaveAttribute(
+      "aria-sort",
+      direction === "ascending" ? "descending" : "ascending",
+    );
+    await expect(names).toHaveText([...first.toReversed(), ...last]);
+  }
+  await expect(page.locator("th[aria-sort]")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: /Compare Fast run/ }).check();
+  await page.getByLabel("Filter sport").selectOption("running");
+  await page.getByLabel("Search activities").fill("run");
+  await expect(names).toHaveText([
+    "Long run",
+    "Fast run",
+    "Missing metrics run",
+  ]);
+  await expect(
+    page.getByRole("checkbox", { name: /Compare Fast run/ }),
+  ).toBeChecked();
+});
+
 test("search, sport filters and comparisons", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Activities", exact: true }).click();
