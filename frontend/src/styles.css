@@ -763,6 +763,25 @@ th {
   font-weight: 500;
   padding: 0 12px 13px;
 }
+.activity-sort-heading {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.activity-sort-heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.activity-sort-heading button:focus-visible {
+  outline-offset: -2px;
+}
+.activity-sort-heading[aria-sort] button,
+.activity-sort-heading button:hover {
+  color: var(--text);
+}
 td {
   border-top: 1px solid var(--line);
   padding: 14px 12px;
