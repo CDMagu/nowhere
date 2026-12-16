@@ -307,12 +307,14 @@ test("activity headings sort the filtered log and keep missing values at the bot
         activities: [
           activity("Missing metrics run", "04"),
           activity("Long run", "03", {
+            start_time: "2025-04-03 18:00:00",
             distance_meters: 10000,
             duration_seconds: 3200,
             pace_seconds_km: 320,
             avg_hr_bpm: 140,
           }),
-          activity("Football match", "02", {
+          activity("Football match", "03", {
+            start_time: "2025-04-03T8:00:00",
             sport: "football",
             type: "soccer",
             distance_meters: 8000,

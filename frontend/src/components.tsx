@@ -326,7 +326,15 @@ const activitySortColumns = [
 type ActivitySortKey = (typeof activitySortColumns)[number]["key"];
 
 function activitySortValue(activity: Activity, key: ActivitySortKey) {
-  if (key === "start_time") return activity.start_time.slice(0, 10) || null;
+  if (key === "start_time") {
+    // Compare recorded local times consistently across Garmin and demo formats.
+    return (
+      activity.start_time.replace(
+        /^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):/,
+        (_, date: string, hour: string) => `${date}T${hour.padStart(2, "0")}:`,
+      ) || null
+    );
+  }
   const value = activity[key];
   if (
     key === "pace_seconds_km" &&
