@@ -36,6 +36,7 @@ import {
   average,
   dateLabel,
   distance,
+  downloadCsv,
   duration,
   clockDuration,
   fmt,
@@ -382,6 +383,37 @@ export function ActivityTable({
       return sort.direction === "ascending" ? order : -order;
     });
   }
+  function exportFiltered() {
+    const unit = imperial ? "mi" : "km";
+    const kilometresPerUnit = imperial ? 1.609344 : 1;
+    downloadCsv(`nowhere-activities-${source}-filtered.csv`, [
+      [
+        "Activity",
+        "Start time (local)",
+        "Type",
+        "Sport",
+        `Distance (${unit})`,
+        "Duration (s)",
+        `Pace (s/${unit})`,
+        "Avg. HR (bpm)",
+      ],
+      ...filtered.map((activity) => {
+        const paceValue = activitySortValue(activity, "pace_seconds_km");
+        return [
+          activity.name,
+          activity.start_time,
+          activity.type,
+          activity.sport,
+          present(activity.distance_meters)
+            ? activity.distance_meters / (1000 * kilometresPerUnit)
+            : null,
+          present(activity.duration_seconds) ? activity.duration_seconds : null,
+          present(paceValue) ? paceValue * kilometresPerUnit : null,
+          present(activity.avg_hr_bpm) ? activity.avg_hr_bpm : null,
+        ];
+      }),
+    ]);
+  }
   return (
     <section className="card activity-card">
       <div className="card-heading">
@@ -427,6 +459,15 @@ export function ActivityTable({
             <option value="football">Football</option>
             <option value="other">Other</option>
           </select>
+          <button
+            className="button secondary"
+            type="button"
+            disabled={!filtered.length}
+            onClick={exportFiltered}
+          >
+            <Download size={16} aria-hidden="true" />
+            Export filtered CSV
+          </button>
           {onCompare && (
             <button
               className="button secondary"

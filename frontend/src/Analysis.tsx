@@ -22,7 +22,7 @@ import {
   YAxis,
 } from "recharts";
 import type { Activity, Dashboard } from "./types";
-import { csvCell, dateLabel, distance, duration, fmt } from "./utils";
+import { dateLabel, distance, downloadCsv, duration, fmt } from "./utils";
 
 const metrics = [
   { key: "distance_meters", label: "Distance", unit: "km", kind: "activity" },
@@ -384,16 +384,10 @@ export default function Analysis({
         ),
       ]),
     ];
-    const url = URL.createObjectURL(
-      new Blob([lines.map((row) => row.map(csvCell).join(",")).join("\r\n")], {
-        type: "text/csv",
-      }),
+    downloadCsv(
+      `nowhere-analysis-${data.source}-${data.start}-${data.end}.csv`,
+      lines,
     );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `nowhere-analysis-${data.source}-${data.start}-${data.end}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
   }
   return (
     <div className="analysis-workspace">
