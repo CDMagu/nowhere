@@ -483,6 +483,17 @@ test("filtered activity CSV uses the visible order, selected units and safe text
   ).toHaveAttribute("href", "/api/export?source=demo&format=csv");
   await page.getByLabel("Search activities").fill("no matching activity");
   await expect(exportButton).toBeDisabled();
+
+  await page.setViewportSize({ width: 768, height: 1000 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px";
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    768,
+  );
+  expect(
+    (await page.getByLabel("Search activities").boundingBox())?.width,
+  ).toBeGreaterThan(80);
 });
 
 test("search, sport filters and comparisons", async ({ page }) => {

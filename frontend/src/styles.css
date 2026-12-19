@@ -1039,6 +1039,7 @@ footer > span:last-child {
 }
 .table-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   margin-bottom: 23px;
@@ -1720,9 +1721,6 @@ input[type="checkbox"] {
   .two-column {
     grid-template-columns: 1fr;
     gap: 0;
-  }
-  .table-tools {
-    flex-wrap: wrap;
   }
   .table-tools .search {
     min-width: 100%;
