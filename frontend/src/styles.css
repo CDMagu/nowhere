@@ -1039,6 +1039,7 @@ footer > span:last-child {
 }
 .table-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   margin-bottom: 23px;
@@ -1066,6 +1067,9 @@ footer > span:last-child {
   padding: 9px;
   font-size: 0.75rem;
   background: var(--surface);
+}
+.table-tools .filtered-export-button {
+  white-space: normal;
 }
 input[type="checkbox"] {
   accent-color: var(--shadow-color);
@@ -1720,9 +1724,6 @@ input[type="checkbox"] {
   .two-column {
     grid-template-columns: 1fr;
     gap: 0;
-  }
-  .table-tools {
-    flex-wrap: wrap;
   }
   .table-tools .search {
     min-width: 100%;
