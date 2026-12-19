@@ -403,6 +403,109 @@ test("activity headings sort the filtered log and keep missing values at the bot
   ).toBeChecked();
 });
 
+test("filtered activity CSV uses the visible order, selected units and safe text", async ({
+  page,
+  request,
+}) => {
+  const { today } = await (await request.get("/api/status")).json();
+  const end = new Date(`${today}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() - 14);
+  const date = end.toISOString().slice(0, 10);
+  await page.route("**/api/status", async (route) => {
+    const response = await route.fetch();
+    const status = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...status, profile: { ...status.profile, units: "imperial" } },
+    });
+  });
+  await page.route("**/api/dashboard?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (data.end === date) {
+      const running = data.activities.filter(
+        (a: { sport: string }) => a.sport === "running",
+      );
+      const football = data.activities.find(
+        (a: { sport: string }) => a.sport === "football",
+      );
+      Object.assign(running[0], {
+        name: '=1+1, "test"',
+        distance_meters: 1609.344,
+        duration_seconds: 600,
+        pace_seconds_km: 312.5,
+        avg_hr_bpm: null,
+      });
+      Object.assign(running[1], {
+        name: "Long test",
+        distance_meters: 3218.688,
+      });
+      football.name = "Football test";
+    }
+    await route.fulfill({ response, json: data });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Activities", exact: true }).click();
+  await page.getByLabel("Date range").selectOption("7");
+  await page.getByLabel("Period end date").fill(date);
+  await page.getByLabel("Filter sport").selectOption("running");
+  await page.getByLabel("Search activities").fill("test");
+  await page
+    .getByRole("columnheader", { name: "Distance" })
+    .getByRole("button")
+    .click();
+  await expect(page.locator("tbody .activity-name strong")).toHaveText([
+    "Long test",
+    '=1+1, "test"',
+  ]);
+
+  const exportButton = page.getByRole("button", {
+    name: "Export filtered CSV",
+  });
+  const pending = page.waitForEvent("download");
+  await exportButton.click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe(
+    "nowhere-activities-demo-filtered.csv",
+  );
+  let csv = "";
+  for await (const chunk of (await download.createReadStream())!)
+    csv += chunk.toString();
+  const rows = csv.split("\r\n");
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toContain('"Distance (mi)","Duration (s)","Pace (s/mi)"');
+  expect(rows[1]).toMatch(/^"Long test",/);
+  expect(rows[2]).toMatch(/^"'=1\+1, ""test""","\d{4}-\d{2}-\d{2}T07:30:00",/);
+  expect(rows[2]).toMatch(/,"1","600","502\.92[\d]*",""$/);
+  await expect(
+    page.getByRole("link", { name: "Export all activities as CSV" }),
+  ).toHaveAttribute("href", "/api/export?source=demo&format=csv");
+  await page.getByLabel("Search activities").fill("no matching activity");
+  await expect(exportButton).toBeDisabled();
+
+  await page.setViewportSize({ width: 768, height: 1000 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px";
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    768,
+  );
+  expect(
+    (await page.getByLabel("Search activities").boundingBox())?.width,
+  ).toBeGreaterThan(80);
+
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "40px";
+  });
+  expect(
+    await exportButton.evaluate(
+      (button) => button.getBoundingClientRect().right,
+    ),
+  ).toBeLessThanOrEqual(320);
+});
+
 test("search, sport filters and comparisons", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Activities", exact: true }).click();
