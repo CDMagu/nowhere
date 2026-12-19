@@ -494,6 +494,16 @@ test("filtered activity CSV uses the visible order, selected units and safe text
   expect(
     (await page.getByLabel("Search activities").boundingBox())?.width,
   ).toBeGreaterThan(80);
+
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "40px";
+  });
+  expect(
+    await exportButton.evaluate(
+      (button) => button.getBoundingClientRect().right,
+    ),
+  ).toBeLessThanOrEqual(320);
 });
 
 test("search, sport filters and comparisons", async ({ page }) => {

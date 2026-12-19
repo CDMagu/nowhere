@@ -460,7 +460,7 @@ export function ActivityTable({
             <option value="other">Other</option>
           </select>
           <button
-            className="button secondary"
+            className="button secondary filtered-export-button"
             type="button"
             disabled={!filtered.length}
             onClick={exportFiltered}
