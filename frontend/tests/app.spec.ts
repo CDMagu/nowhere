@@ -476,7 +476,7 @@ test("filtered activity CSV uses the visible order, selected units and safe text
   expect(rows).toHaveLength(3);
   expect(rows[0]).toContain('"Distance (mi)","Duration (s)","Pace (s/mi)"');
   expect(rows[1]).toMatch(/^"Long test",/);
-  expect(rows[2]).toMatch(/^"'=1\+1, ""test""",/);
+  expect(rows[2]).toMatch(/^"'=1\+1, ""test""","\d{4}-\d{2}-\d{2}T07:30:00",/);
   expect(rows[2]).toMatch(/,"1","600","502\.92[\d]*",""$/);
   await expect(
     page.getByRole("link", { name: "Export all activities as CSV" }),
