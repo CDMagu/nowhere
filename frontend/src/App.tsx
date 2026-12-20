@@ -40,6 +40,7 @@ import {
 import {
   ActivityDetail,
   ActivityTable,
+  emptyActivityRanges,
   Comparison,
   Empty,
   JsonMetrics,
@@ -106,6 +107,7 @@ export default function App() {
       : "demo",
   );
   const [days, setDays] = useState("28");
+  const [activityRanges, setActivityRanges] = useState(emptyActivityRanges);
   const [{ end }, setPeriodEnd] = useState<PeriodEnd>({ end: "" });
   const [dashboard, setDashboard] = useState<{
     query: string;
@@ -234,6 +236,13 @@ export default function App() {
   }
   const measurementPrefs = measurements(status?.profile);
   const imperial = status?.profile.units === "imperial";
+  useEffect(() => {
+    setActivityRanges((ranges) => ({
+      ...ranges,
+      minDistance: "",
+      maxDistance: "",
+    }));
+  }, [imperial]);
   const unit = imperial ? "mi" : "km";
   const name =
     status?.profile.first_name || (source === "demo" ? "Alex" : "athlete");
@@ -1037,6 +1046,8 @@ export default function App() {
                       imperial={imperial}
                       onSelect={setDetail}
                       onCompare={setComparison}
+                      ranges={activityRanges}
+                      onRangesChange={setActivityRanges}
                     />
                   )}
                 </>

@@ -345,12 +345,13 @@ function activitySortValue(activity: Activity, key: ActivitySortKey) {
   return present(value) ? value : null;
 }
 
-const emptyActivityRanges = {
+export const emptyActivityRanges = {
   minDistance: "",
   maxDistance: "",
   minDuration: "",
   maxDuration: "",
 };
+type ActivityRanges = typeof emptyActivityRanges;
 
 function activityBound(input: string) {
   const text = input.trim().replace(",", ".");
@@ -367,7 +368,14 @@ function matchesActivityRange(
   if (min === null && max === null) return true;
   if (!present(value)) return false;
   const measured = value / scale;
-  return (min === null || measured >= min) && (max === null || measured <= max);
+  // Unit conversion can differ from an exact endpoint by a few floating-point steps.
+  const atLimit = (limit: number) =>
+    Math.abs(measured - limit) <=
+    Math.max(measured, limit) * Number.EPSILON * 4;
+  return (
+    (min === null || measured >= min || atLimit(min)) &&
+    (max === null || measured <= max || atLimit(max))
+  );
 }
 
 export function ActivityTable({
@@ -377,6 +385,8 @@ export function ActivityTable({
   onSelect,
   compact = false,
   onCompare,
+  ranges = emptyActivityRanges,
+  onRangesChange,
 }: {
   activities: Activity[];
   source: Source;
@@ -384,10 +394,11 @@ export function ActivityTable({
   onSelect: (id: string) => void;
   compact?: boolean;
   onCompare?: (items: Activity[]) => void;
+  ranges?: ActivityRanges;
+  onRangesChange?: (ranges: ActivityRanges) => void;
 }) {
   const [query, setQuery] = useState("");
   const [sport, setSport] = useState("all");
-  const [ranges, setRanges] = useState(emptyActivityRanges);
   const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState<{
     key: ActivitySortKey;
@@ -539,7 +550,7 @@ export function ActivityTable({
           )}
         </div>
       )}
-      {!compact && (
+      {onRangesChange && (
         <details className="activity-ranges">
           <summary>
             Distance and duration filters{hasRanges ? " (active)" : ""}
@@ -554,7 +565,7 @@ export function ActivityTable({
                   value={ranges[key]}
                   onChange={(event) => {
                     const value = event.target.value;
-                    setRanges((current) => ({ ...current, [key]: value }));
+                    onRangesChange({ ...ranges, [key]: value });
                   }}
                 />
               </label>
@@ -563,17 +574,17 @@ export function ActivityTable({
               type="button"
               className="button secondary"
               disabled={!hasRanges}
-              onClick={() => setRanges(emptyActivityRanges)}
+              onClick={() => onRangesChange(emptyActivityRanges)}
             >
               Reset ranges
             </button>
           </div>
-          {rangeError && (
-            <p className="hint" role="alert">
-              {rangeError}
-            </p>
-          )}
         </details>
+      )}
+      {rangeError && (
+        <p className="hint" role="alert">
+          {rangeError}
+        </p>
       )}
       {filtered.length ? (
         <div className="table-scroll">
