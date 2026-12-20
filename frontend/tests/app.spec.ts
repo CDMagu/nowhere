@@ -506,6 +506,122 @@ test("filtered activity CSV uses the visible order, selected units and safe text
   ).toBeLessThanOrEqual(320);
 });
 
+test("activity distance and duration ranges match recorded values and filtered CSV", async ({
+  page,
+}) => {
+  await page.route("**/api/status", async (route) => {
+    const response = await route.fetch();
+    const status = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...status, profile: { ...status.profile, units: "imperial" } },
+    });
+  });
+  await page.route("**/api/dashboard?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const activities = [
+      { name: "Exact run", distance_meters: 1609.344, duration_seconds: 601.2 },
+      {
+        name: "Longer run",
+        distance_meters: 1609.344,
+        duration_seconds: 601.21,
+      },
+      {
+        name: "Below limit run",
+        distance_meters: 1609.344,
+        duration_seconds: 601.19,
+      },
+      { name: "Shorter run", distance_meters: 800, duration_seconds: 600 },
+      { name: "Run without distance", duration_seconds: 600 },
+      { name: "Run without duration", distance_meters: 1609.344 },
+      {
+        name: "Football session",
+        sport: "football",
+        type: "soccer",
+        distance_meters: 1609.344,
+        duration_seconds: 600,
+      },
+    ].map((activity) => ({
+      id: activity.name,
+      sport: "running",
+      type: "running",
+      start_time: `${data.end}T12:00:00`,
+      ...activity,
+    }));
+    await route.fulfill({ response, json: { ...data, activities } });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Activities", exact: true }).click();
+  await page.getByLabel("Filter sport").selectOption("running");
+  await page
+    .getByText("Distance and duration filters", { exact: true })
+    .click();
+  const names = page.locator("tbody .activity-name strong");
+  await expect(names).toHaveCount(6);
+  const minDistance = page.getByLabel("Min distance (mi)");
+  const maxDistance = page.getByLabel("Max distance (mi)");
+  const minDuration = page.getByLabel("Min duration (min)");
+  const maxDuration = page.getByLabel("Max duration (min)");
+  await minDistance.fill("1");
+  await expect(names).toHaveText([
+    "Exact run",
+    "Longer run",
+    "Below limit run",
+    "Run without duration",
+  ]);
+  await minDuration.fill("10.02");
+  await maxDuration.fill("10.02");
+  await maxDistance.fill("1,0");
+  await expect(names).toHaveText(["Exact run"]);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "1 activity in the selected period" }),
+  ).toBeVisible();
+
+  const exportButton = page.getByRole("button", {
+    name: "Export filtered CSV",
+  });
+  const pending = page.waitForEvent("download");
+  await exportButton.click();
+  let csv = "";
+  for await (const chunk of (await (await pending).createReadStream())!)
+    csv += chunk.toString();
+  expect(csv.split("\r\n")).toHaveLength(2);
+  expect(csv).toContain('"Exact run"');
+
+  await page.getByRole("button", { name: "Previous period" }).click();
+  await expect(names).toHaveText(["Exact run"]);
+  const ranges = page.getByText("Distance and duration filters (active)", {
+    exact: true,
+  });
+  await ranges.click();
+  await expect(maxDuration).toHaveValue("10.02");
+  await page.getByLabel("Filter sport").selectOption("running");
+
+  await maxDistance.fill("0");
+  await expect(page.getByRole("alert")).toContainText(
+    "minimum cannot be greater",
+  );
+  await expect(exportButton).toBeDisabled();
+  await minDistance.fill("-1");
+  await expect(page.getByRole("alert")).toContainText("non-negative number");
+  await ranges.click();
+  await expect(minDistance).toBeHidden();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await ranges.click();
+  await page.getByRole("button", { name: "Reset ranges" }).click();
+  await expect(minDistance).toHaveValue("");
+  await expect(maxDuration).toHaveValue("");
+  await expect(page.getByLabel("Filter sport")).toHaveValue("running");
+  await expect(names).toHaveCount(6);
+  await minDistance.fill("   ");
+  await expect(page.getByText("Distance and duration filters", { exact: true })).toBeVisible();
+  await expect(names).toHaveCount(6);
+});
+
 test("search, sport filters and comparisons", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Activities", exact: true }).click();
