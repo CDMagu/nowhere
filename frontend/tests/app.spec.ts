@@ -617,6 +617,9 @@ test("activity distance and duration ranges match recorded values and filtered C
   await expect(maxDuration).toHaveValue("");
   await expect(page.getByLabel("Filter sport")).toHaveValue("running");
   await expect(names).toHaveCount(6);
+  await minDistance.fill("   ");
+  await expect(page.getByText("Distance and duration filters", { exact: true })).toBeVisible();
+  await expect(names).toHaveCount(6);
 });
 
 test("search, sport filters and comparisons", async ({ page }) => {

@@ -416,7 +416,7 @@ export function ActivityTable({
     ["minDuration", "Min duration (min)"],
     ["maxDuration", "Max duration (min)"],
   ] as const;
-  const hasRanges = rangeFields.some(([key]) => ranges[key] !== "");
+  const hasRanges = rangeFields.some(([key]) => ranges[key].trim() !== "");
   const rangeError = [minDistance, maxDistance, minDuration, maxDuration].some(
     (bound) => bound !== null && !Number.isFinite(bound),
   )
