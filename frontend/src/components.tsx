@@ -345,6 +345,31 @@ function activitySortValue(activity: Activity, key: ActivitySortKey) {
   return present(value) ? value : null;
 }
 
+const emptyActivityRanges = {
+  minDistance: "",
+  maxDistance: "",
+  minDuration: "",
+  maxDuration: "",
+};
+
+function activityBound(input: string) {
+  const text = input.trim().replace(",", ".");
+  if (!text) return null;
+  return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
+}
+
+function matchesActivityRange(
+  value: unknown,
+  scale: number,
+  min: number | null,
+  max: number | null,
+) {
+  if (min === null && max === null) return true;
+  if (!present(value)) return false;
+  const measured = value / scale;
+  return (min === null || measured >= min) && (max === null || measured <= max);
+}
+
 export function ActivityTable({
   activities,
   source,
@@ -362,16 +387,49 @@ export function ActivityTable({
 }) {
   const [query, setQuery] = useState("");
   const [sport, setSport] = useState("all");
+  const [ranges, setRanges] = useState(emptyActivityRanges);
   const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState<{
     key: ActivitySortKey;
     direction: "ascending" | "descending";
   }>({ key: "start_time", direction: "descending" });
   useEffect(() => setSelected([]), [source]);
+  const minDistance = activityBound(ranges.minDistance);
+  const maxDistance = activityBound(ranges.maxDistance);
+  const minDuration = activityBound(ranges.minDuration);
+  const maxDuration = activityBound(ranges.maxDuration);
+  const distanceScale = imperial ? 1609.344 : 1000;
+  const rangeFields = [
+    ["minDistance", `Min distance (${imperial ? "mi" : "km"})`],
+    ["maxDistance", `Max distance (${imperial ? "mi" : "km"})`],
+    ["minDuration", "Min duration (min)"],
+    ["maxDuration", "Max duration (min)"],
+  ] as const;
+  const hasRanges = rangeFields.some(([key]) => ranges[key] !== "");
+  const rangeError = [minDistance, maxDistance, minDuration, maxDuration].some(
+    (bound) => bound !== null && !Number.isFinite(bound),
+  )
+    ? "Enter a non-negative number for each range limit."
+    : (minDistance !== null &&
+          maxDistance !== null &&
+          minDistance > maxDistance) ||
+        (minDuration !== null &&
+          maxDuration !== null &&
+          minDuration > maxDuration)
+      ? "A minimum cannot be greater than its maximum."
+      : "";
   const filtered = activities.filter(
     (a) =>
       (sport === "all" || a.sport === sport) &&
-      `${a.name} ${a.type}`.toLowerCase().includes(query.toLowerCase()),
+      `${a.name} ${a.type}`.toLowerCase().includes(query.toLowerCase()) &&
+      !rangeError &&
+      matchesActivityRange(
+        a.distance_meters,
+        distanceScale,
+        minDistance,
+        maxDistance,
+      ) &&
+      matchesActivityRange(a.duration_seconds, 60, minDuration, maxDuration),
   );
   if (!compact) {
     filtered.sort((a, b) => {
@@ -422,10 +480,10 @@ export function ActivityTable({
           <h2>
             {compact ? "Recent activities" : "Every effort, in one place"}
           </h2>
-          <p>
+          <p role={compact ? undefined : "status"}>
             {compact
               ? "A little more progress, every time."
-              : `${filtered.length} activities in the selected period`}
+              : `${filtered.length} ${filtered.length === 1 ? "activity" : "activities"} in the selected period`}
           </p>
         </div>
         {!compact && (
@@ -480,6 +538,42 @@ export function ActivityTable({
             </button>
           )}
         </div>
+      )}
+      {!compact && (
+        <details className="activity-ranges">
+          <summary>
+            Distance and duration filters{hasRanges ? " (active)" : ""}
+          </summary>
+          <div className="activity-range-fields">
+            {rangeFields.map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={ranges[key]}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setRanges((current) => ({ ...current, [key]: value }));
+                  }}
+                />
+              </label>
+            ))}
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!hasRanges}
+              onClick={() => setRanges(emptyActivityRanges)}
+            >
+              Reset ranges
+            </button>
+          </div>
+          {rangeError && (
+            <p className="hint" role="alert">
+              {rangeError}
+            </p>
+          )}
+        </details>
       )}
       {filtered.length ? (
         <div className="table-scroll">
@@ -611,12 +705,16 @@ export function ActivityTable({
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : rangeError ? null : (
         <Empty
-          title="No activities here yet"
+          title={
+            hasRanges || query || sport !== "all"
+              ? "No matching activities"
+              : "No activities here yet"
+          }
           text={
-            query
-              ? "Try a different search."
+            hasRanges || query || sport !== "all"
+              ? "Try changing your filters."
               : "Choose a different date range or sync your Garmin account."
           }
         />

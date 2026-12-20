@@ -1071,6 +1071,35 @@ footer > span:last-child {
 .table-tools .filtered-export-button {
   white-space: normal;
 }
+.activity-ranges {
+  margin-bottom: 16px;
+}
+.activity-ranges summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.activity-range-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 10px 0;
+}
+.activity-range-fields label {
+  display: grid;
+  flex: 1 1 8rem;
+  min-width: 0;
+  gap: 4px;
+  color: var(--muted);
+}
+.activity-range-fields input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
 input[type="checkbox"] {
   accent-color: var(--shadow-color);
 }
