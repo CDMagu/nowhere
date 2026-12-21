@@ -23,11 +23,14 @@ def test_activity_favourites_survive_refresh_and_stay_source_local(client):
     assert client.get(f'/api/activities/{ident}?source=live').json()['activity']['favourite'] is False
     assert client.put(path + '?source=live', json={'favourite': True}).status_code == 200
     store.put('live', 'activity', ident, {**activity, 'name': 'Refreshed run'})
-    demo.seed(date.fromisoformat(demo_data['end']) + timedelta(days=1))
+    oldest = min(store.records('demo', 'activity'), key=lambda a: a['start_time'])['id']
+    assert client.put(f'/api/activities/{oldest}/favourite?source=demo', json={'favourite': True}).status_code == 200
+    demo.seed(date.fromisoformat(demo_data['end']) + timedelta(days=7))
 
     for source in ('demo', 'live'):
-        exported = client.get(f'/api/export?source={source}&format=json').json()['activities']
-        assert [a['id'] for a in exported if a['favourite']] == [ident]
+        exported = client.get(f'/api/export?source={source}&format=json').json()
+        assert [a['id'] for a in exported['activities'] if a['favourite']] == [ident]
+        assert set(exported['favourite_activity_ids']) == ({ident, oldest} if source == 'demo' else {ident})
     snapshot = sqlite3.connect(':memory:')
     try:
         snapshot.deserialize(client.get('/api/backup').content)

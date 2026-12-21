@@ -739,8 +739,9 @@ export function ActivityTable({
                         className="icon-button favourite-toggle"
                         aria-label={`Favourite ${a.name} on ${dateLabel(a.start_time)}`}
                         aria-pressed={Boolean(a.favourite)}
-                        disabled={savingFavourite}
+                        aria-disabled={savingFavourite}
                         onClick={async () => {
+                          if (savingFavourite) return;
                           setSavingFavourite(true);
                           setFavouriteError("");
                           try {

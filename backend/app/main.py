@@ -164,8 +164,11 @@ def update_profile(profile: Profile):
     store.set_setting('profile', data)
     return data
 
-def include_favourites(source: Source, activities):
-    ids = {entry['name'] for entry in store.named_records(source, 'favourite')}
+def favourite_ids(source: Source):
+    return {entry['name'] for entry in store.named_records(source, 'favourite')}
+
+
+def include_favourites(activities, ids):
     for activity in activities:
         activity['favourite'] = activity['id'] in ids
 
@@ -179,7 +182,7 @@ def get_dashboard(source: Source = 'demo', days: int = Query(28, ge=1, le=3650),
     if source == 'demo':
         seed(current)
     activities = [normalize(a) for a in store.records(source, 'activity')]
-    include_favourites(source, activities)
+    include_favourites(activities, favourite_ids(source))
     overrides = store.setting('sport_overrides', {})
     if source == 'live':
         for a in activities:
@@ -304,10 +307,12 @@ def export(source: Source = 'live', format: Literal['csv', 'json'] = 'csv'):
         for activity in activities:
             activity['sport'] = overrides.get(activity['id'], activity['sport'])
     if format == 'json':
-        include_favourites(source, activities)
+        ids = favourite_ids(source)
+        include_favourites(activities, ids)
         payload = {'version': 1, 'source': source, 'profile': store.setting('profile', DEFAULT_PROFILE) if source == 'live' else {**DEFAULT_PROFILE, 'timezone': 'UTC'},
                    'activities': activities, 'health': store.records(source, 'health'), 'devices': store.get(source, 'devices', 'all'), 'extras': store.records(source, 'extra'), 'race_predictions': store.records(source, 'race_prediction'),
-               'official_races': store.records(source, 'official_race'), 'race_goals': store.records(source, 'race_goal')}
+                   'official_races': store.records(source, 'official_race'), 'race_goals': store.records(source, 'race_goal'),
+                   'favourite_activity_ids': sorted(ids)}
         return Response(json.dumps(payload, indent=2), media_type='application/json', headers={'Content-Disposition': f'attachment; filename="nowhere-{source}.json"'})
     columns = ['id', 'name', 'type', 'sport', 'start_time', 'distance_meters', 'duration_seconds', 'pace_seconds_km', 'avg_hr_bpm', 'max_hr_bpm', 'calories', 'elevation_gain_meters', 'avg_cadence', 'avg_power_watts', 'training_load']
     out = io.StringIO(); writer = csv.DictWriter(out, fieldnames=columns, extrasaction='ignore'); writer.writeheader()

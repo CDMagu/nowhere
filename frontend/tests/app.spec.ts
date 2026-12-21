@@ -640,8 +640,9 @@ test("favourite sessions persist across reload and filter the activity log", asy
       name: "Favourites only",
     });
     await expect(first).toHaveAttribute("aria-pressed", "false");
-    await first.click();
+    await first.press("Space");
     await expect(first).toHaveAttribute("aria-pressed", "true");
+    await expect(first).toBeFocused();
     await page.reload();
     await page.getByRole("button", { name: "Activities", exact: true }).click();
     await favouritesOnly.check();

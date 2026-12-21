@@ -1079,6 +1079,10 @@ footer > span:last-child {
 .favourite-toggle[aria-pressed="true"] {
   color: var(--accent);
 }
+.favourite-toggle[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.6;
+}
 .activity-ranges {
   margin-bottom: 16px;
 }
