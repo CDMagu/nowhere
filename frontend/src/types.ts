@@ -28,6 +28,7 @@ export interface Activity {
   type: string;
   sport: string;
   start_time: string;
+  favourite?: boolean;
   distance_meters?: number;
   duration_seconds?: number;
   pace_seconds_km?: number | null;

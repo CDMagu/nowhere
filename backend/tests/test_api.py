@@ -13,6 +13,35 @@ def test_demo_isolation_and_empty_live(client):
     assert client.get('/api/dashboard?source=invalid').status_code == 422
     assert client.get('/api/dashboard?days=0').status_code == 422
 
+def test_activity_favourites_survive_refresh_and_stay_source_local(client):
+    demo_data = client.get('/api/dashboard?source=demo').json()
+    ident = demo_data['activities'][0]['id']
+    activity = {'id': ident, 'type': 'running', 'start_time': demo_data['end']}
+    store.put('live', 'activity', ident, activity)
+    path = f'/api/activities/{ident}/favourite'
+    assert client.put(path + '?source=demo', json={'favourite': True}).status_code == 200
+    assert client.get(f'/api/activities/{ident}?source=live').json()['activity']['favourite'] is False
+    assert client.put(path + '?source=live', json={'favourite': True}).status_code == 200
+    store.put('live', 'activity', ident, {**activity, 'name': 'Refreshed run'})
+    demo.seed(date.fromisoformat(demo_data['end']) + timedelta(days=1))
+
+    for source in ('demo', 'live'):
+        exported = client.get(f'/api/export?source={source}&format=json').json()['activities']
+        assert [a['id'] for a in exported if a['favourite']] == [ident]
+    snapshot = sqlite3.connect(':memory:')
+    try:
+        snapshot.deserialize(client.get('/api/backup').content)
+        assert snapshot.execute("SELECT source FROM records WHERE kind='favourite' AND id=? ORDER BY source", (ident,)).fetchall() == [('demo',), ('live',)]
+    finally:
+        snapshot.close()
+
+    assert client.put(path + '?source=live', json={'favourite': False}).status_code == 200
+    live = client.get('/api/dashboard?source=live').json()['activities']
+    assert live[0]['name'] == 'Refreshed run' and live[0]['favourite'] is False
+    assert client.get(f'/api/activities/{ident}?source=demo').json()['activity']['favourite'] is True
+    assert client.put('/api/activities/missing/favourite', json={'favourite': True}).status_code == 404
+    assert client.put(path, json={'favourite': 'true'}).status_code == 422
+
 def test_demo_refresh_keeps_previous_race_readable(db, monkeypatch):
     demo.seed(date(2024, 3, 31))
     original = store.get('demo', 'official_race', 'demo-race-5k')

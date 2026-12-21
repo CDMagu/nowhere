@@ -108,6 +108,7 @@ export default function App() {
   );
   const [days, setDays] = useState("28");
   const [activityRanges, setActivityRanges] = useState(emptyActivityRanges);
+  const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [{ end }, setPeriodEnd] = useState<PeriodEnd>({ end: "" });
   const [dashboard, setDashboard] = useState<{
     query: string;
@@ -209,6 +210,23 @@ export default function App() {
     localStorage.setItem("nowhere-source", s);
     setDetail(null);
     setComparison(null);
+  }
+  async function updateFavourite(id: string, favourite: boolean) {
+    await api(
+      `/activities/${encodeURIComponent(id)}/favourite?source=${source}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ favourite }),
+      },
+    );
+    setDashboard((current) => {
+      if (!current || current.data.source !== source) return current;
+      const activities = current.data.activities.map((activity) =>
+        activity.id === id ? { ...activity, favourite } : activity,
+      );
+      return { ...current, data: { ...current.data, activities } };
+    });
+    setVersion((v) => v + 1);
   }
   async function startSync(
     start?: string,
@@ -1048,6 +1066,9 @@ export default function App() {
                       onCompare={setComparison}
                       ranges={activityRanges}
                       onRangesChange={setActivityRanges}
+                      onFavouriteChange={updateFavourite}
+                      favouritesOnly={favouritesOnly}
+                      onFavouritesOnlyChange={setFavouritesOnly}
                     />
                   )}
                 </>

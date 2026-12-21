@@ -19,6 +19,7 @@ The documented installation targets are Windows, macOS and Linux. Local automate
 - In Activities, select a column heading to sort by date, distance, duration, pace or average heart rate. Select it again to reverse the order. Missing values stay at the bottom.
 - Open **Distance and duration filters** in Activities to set inclusive limits for distance and minutes. Leave either limit blank for an open range. The filters use recorded values and exclude activities missing a measurement you filter on.
 - Use **Export filtered CSV** in Activities to download the rows in the selected period, search and sport filter, in the displayed order. The file uses your distance and pace units. The download icon in the card heading exports all history.
+- Star a session in **Activities** and use **Favourites only** to find it again. Stars are stored locally for each data source, survive sync, and appear in JSON exports and database backups.
 - Sleep, HRV, resting heart rate, weight, recovery and other returned health measurements.
 - Race centre for 5K, 10K, half marathon and marathon: saved Garmin prediction
   trends, finish-time goals and target pace, official race logs, personal bests,

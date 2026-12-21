@@ -18,6 +18,7 @@ import {
   Download,
   RefreshCw,
   Search,
+  Star,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -387,6 +388,9 @@ export function ActivityTable({
   onCompare,
   ranges = emptyActivityRanges,
   onRangesChange,
+  onFavouriteChange,
+  favouritesOnly = false,
+  onFavouritesOnlyChange,
 }: {
   activities: Activity[];
   source: Source;
@@ -396,9 +400,14 @@ export function ActivityTable({
   onCompare?: (items: Activity[]) => void;
   ranges?: ActivityRanges;
   onRangesChange?: (ranges: ActivityRanges) => void;
+  onFavouriteChange?: (id: string, favourite: boolean) => Promise<void>;
+  favouritesOnly?: boolean;
+  onFavouritesOnlyChange?: (only: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [sport, setSport] = useState("all");
+  const [savingFavourite, setSavingFavourite] = useState(false);
+  const [favouriteError, setFavouriteError] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState<{
     key: ActivitySortKey;
@@ -432,6 +441,7 @@ export function ActivityTable({
   const filtered = activities.filter(
     (a) =>
       (sport === "all" || a.sport === sport) &&
+      (!favouritesOnly || a.favourite) &&
       `${a.name} ${a.type}`.toLowerCase().includes(query.toLowerCase()) &&
       !rangeError &&
       matchesActivityRange(
@@ -528,6 +538,16 @@ export function ActivityTable({
             <option value="football">Football</option>
             <option value="other">Other</option>
           </select>
+          {onFavouritesOnlyChange && (
+            <label className="favourites-filter">
+              <input
+                type="checkbox"
+                checked={favouritesOnly}
+                onChange={(event) => onFavouritesOnlyChange(event.target.checked)}
+              />
+              Favourites only
+            </label>
+          )}
           <button
             className="button secondary filtered-export-button"
             type="button"
@@ -549,6 +569,11 @@ export function ActivityTable({
             </button>
           )}
         </div>
+      )}
+      {favouriteError && (
+        <p className="hint" role="alert">
+          {favouriteError}
+        </p>
       )}
       {onRangesChange && (
         <details className="activity-ranges">
@@ -638,6 +663,11 @@ export function ActivityTable({
                     </th>
                   );
                 })}
+                {onFavouriteChange && (
+                  <th scope="col">
+                    <span className="sr-only">Favourite</span>
+                  </th>
+                )}
                 <th>
                   <span className="sr-only">Details</span>
                 </th>
@@ -702,6 +732,34 @@ export function ActivityTable({
                   <td>
                     {fmt(a.avg_hr_bpm)} <small>bpm</small>
                   </td>
+                  {onFavouriteChange && (
+                    <td>
+                      <button
+                        type="button"
+                        className="icon-button favourite-toggle"
+                        aria-label={`Favourite ${a.name} on ${dateLabel(a.start_time)}`}
+                        aria-pressed={Boolean(a.favourite)}
+                        disabled={savingFavourite}
+                        onClick={async () => {
+                          setSavingFavourite(true);
+                          setFavouriteError("");
+                          try {
+                            await onFavouriteChange(a.id, !a.favourite);
+                          } catch (error) {
+                            setFavouriteError((error as Error).message);
+                          } finally {
+                            setSavingFavourite(false);
+                          }
+                        }}
+                      >
+                        <Star
+                          size={17}
+                          aria-hidden="true"
+                          fill={a.favourite ? "currentColor" : "none"}
+                        />
+                      </button>
+                    </td>
+                  )}
                   <td>
                     <button
                       className="icon-button"
@@ -719,12 +777,12 @@ export function ActivityTable({
       ) : rangeError ? null : (
         <Empty
           title={
-            hasRanges || query || sport !== "all"
+            hasRanges || favouritesOnly || query || sport !== "all"
               ? "No matching activities"
               : "No activities here yet"
           }
           text={
-            hasRanges || query || sport !== "all"
+            hasRanges || favouritesOnly || query || sport !== "all"
               ? "Try changing your filters."
               : "Choose a different date range or sync your Garmin account."
           }
