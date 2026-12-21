@@ -1071,6 +1071,18 @@ footer > span:last-child {
 .table-tools .filtered-export-button {
   white-space: normal;
 }
+.favourites-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.favourite-toggle[aria-pressed="true"] {
+  color: var(--accent);
+}
+.favourite-toggle[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.6;
+}
 .activity-ranges {
   margin-bottom: 16px;
 }

@@ -622,6 +622,64 @@ test("activity distance and duration ranges match recorded values and filtered C
   await expect(names).toHaveCount(6);
 });
 
+test("favourite sessions persist across reload and filter the activity log", async ({
+  page,
+  request,
+}) => {
+  const dashboard = await (
+    await request.get("/api/dashboard?source=demo")
+  ).json();
+  const activity = dashboard.activities[0];
+  const favouritePath = `/api/activities/${encodeURIComponent(activity.id)}/favourite?source=demo`;
+  try {
+    await request.put(favouritePath, { data: { favourite: false } });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Activities", exact: true }).click();
+    const first = page.getByRole("button", { name: /^Favourite / }).first();
+    const favouritesOnly = page.getByRole("checkbox", {
+      name: "Favourites only",
+    });
+    await expect(first).toHaveAttribute("aria-pressed", "false");
+    await first.press("Space");
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await expect(first).toBeFocused();
+    await page.reload();
+    await page.getByRole("button", { name: "Activities", exact: true }).click();
+    await favouritesOnly.check();
+    await page.getByLabel("Date range").selectOption("7");
+    await expect(favouritesOnly).toBeChecked();
+    await expect(page.locator("tbody .activity-name strong")).toHaveText([
+      activity.name,
+    ]);
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    const saveGate = Promise.withResolvers<void>();
+    await page.route("**/favourite?source=demo", async (route) => {
+      await saveGate.promise;
+      await route.continue();
+    });
+    try {
+      await favouritesOnly.uncheck();
+      await first.press("Space");
+      await expect(first).toHaveAttribute("aria-disabled", "true");
+      await favouritesOnly.check();
+      await first.focus();
+    } finally {
+      saveGate.resolve();
+    }
+    await expect(
+      page.getByRole("heading", { name: "No matching activities" }),
+    ).toBeVisible();
+    await expect(favouritesOnly).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Export filtered CSV" }),
+    ).toBeDisabled();
+  } finally {
+    await request.put(favouritePath, {
+      data: { favourite: activity.favourite },
+    });
+  }
+});
+
 test("search, sport filters and comparisons", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Activities", exact: true }).click();

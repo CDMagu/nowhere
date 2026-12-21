@@ -69,7 +69,7 @@ def seed(today: date):
     add('race_goal', '5k', {'distance': '5k', 'time_seconds': 1380})
     # Readers can keep using the previous dataset until the replacement commits.
     with store.connect() as db:
-        db.execute("DELETE FROM records WHERE source='demo'")
+        db.execute("DELETE FROM records WHERE source='demo' AND kind != 'favourite'")
         db.executemany("INSERT INTO records VALUES ('demo', ?, ?, ?)", rows)
         db.executemany('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload',
                        [('demo_version', json.dumps(3)), ('demo_date', json.dumps(today.isoformat()))])
