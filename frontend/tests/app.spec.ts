@@ -652,7 +652,20 @@ test("favourite sessions persist across reload and filter the activity log", asy
       activity.name,
     ]);
     await expect(first).toHaveAttribute("aria-pressed", "true");
-    await first.press("Space");
+    const saveGate = Promise.withResolvers<void>();
+    await page.route("**/favourite?source=demo", async (route) => {
+      await saveGate.promise;
+      await route.continue();
+    });
+    try {
+      await favouritesOnly.uncheck();
+      await first.press("Space");
+      await expect(first).toHaveAttribute("aria-disabled", "true");
+      await favouritesOnly.check();
+      await first.focus();
+    } finally {
+      saveGate.resolve();
+    }
     await expect(
       page.getByRole("heading", { name: "No matching activities" }),
     ).toBeVisible();

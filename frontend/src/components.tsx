@@ -750,7 +750,7 @@ export function ActivityTable({
                           try {
                             await onFavouriteChange(a.id, !a.favourite);
                             if (
-                              favouritesOnly &&
+                              favouritesFilterRef.current?.checked &&
                               a.favourite &&
                               (document.activeElement === button ||
                                 (!button.isConnected &&
