@@ -408,6 +408,7 @@ export function ActivityTable({
   const [sport, setSport] = useState("all");
   const [savingFavourite, setSavingFavourite] = useState(false);
   const [favouriteError, setFavouriteError] = useState("");
+  const favouritesFilterRef = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState<{
     key: ActivitySortKey;
@@ -541,6 +542,7 @@ export function ActivityTable({
           {onFavouritesOnlyChange && (
             <label className="favourites-filter">
               <input
+                ref={favouritesFilterRef}
                 type="checkbox"
                 checked={favouritesOnly}
                 onChange={(event) => onFavouritesOnlyChange(event.target.checked)}
@@ -740,12 +742,22 @@ export function ActivityTable({
                         aria-label={`Favourite ${a.name} on ${dateLabel(a.start_time)}`}
                         aria-pressed={Boolean(a.favourite)}
                         aria-disabled={savingFavourite}
-                        onClick={async () => {
+                        onClick={async (event) => {
                           if (savingFavourite) return;
+                          const button = event.currentTarget;
                           setSavingFavourite(true);
                           setFavouriteError("");
                           try {
                             await onFavouriteChange(a.id, !a.favourite);
+                            if (
+                              favouritesOnly &&
+                              a.favourite &&
+                              (document.activeElement === button ||
+                                (!button.isConnected &&
+                                  document.activeElement === document.body))
+                            ) {
+                              favouritesFilterRef.current?.focus();
+                            }
                           } catch (error) {
                             setFavouriteError((error as Error).message);
                           } finally {
