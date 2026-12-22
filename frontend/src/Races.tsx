@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   Area,
   AreaChart,
@@ -21,7 +21,18 @@ const distances = {
   marathon: { label: "Marathon", meters: 42195 },
 };
 type RaceDistance = keyof typeof distances;
-type RacePlan = { name: string; race_date: string; distance: RaceDistance };
+type RacePlan = {
+  name: string;
+  race_date: string;
+  distance: RaceDistance;
+};
+export type RacePlanEditor = {
+  draft: RacePlan | null;
+  saving: boolean;
+  error: string;
+  message: string;
+};
+type SetRacePlanEditor = Dispatch<SetStateAction<RacePlanEditor>>;
 type Snapshot = {
   date: string | null;
   date_basis: string;
@@ -82,6 +93,8 @@ const changeText = (seconds: number) =>
 
 function UpcomingRace({
   plan,
+  editor,
+  setEditor,
   goalSeconds,
   today,
   imperial,
@@ -89,16 +102,17 @@ function UpcomingRace({
   onChange,
 }: {
   plan: RacePlan | null;
+  editor: RacePlanEditor;
+  setEditor: SetRacePlanEditor;
   goalSeconds?: number;
   today: string;
   imperial: boolean;
   editable: boolean;
   onChange: (plan: RacePlan | null) => void;
 }) {
-  const [draft, setDraft] = useState<RacePlan | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const { draft, saving, error, message } = editor;
+  const setDraft = (draft: RacePlan | null) =>
+    setEditor((current) => ({ ...current, draft, error: "", message: "" }));
   // Compare calendar dates from the profile timezone without browser timezone or DST offsets.
   const daysLeft = plan
     ? (Date.parse(`${plan.race_date}T00:00:00Z`) -
@@ -108,9 +122,12 @@ function UpcomingRace({
   const distance = plan ? distances[plan.distance] : null;
 
   async function save(next: RacePlan | null) {
-    setSaving(true);
-    setError("");
-    setMessage("");
+    setEditor((current) => ({
+      ...current,
+      saving: true,
+      error: "",
+      message: "",
+    }));
     try {
       if (next) {
         const plan = await api<RacePlan>("/planned-race", {
@@ -122,12 +139,18 @@ function UpcomingRace({
         await api("/planned-race", { method: "DELETE" });
         onChange(null);
       }
-      setDraft(null);
-      setMessage(next ? "Race plan saved." : "Race plan removed.");
+      setEditor({
+        draft: null,
+        saving: false,
+        error: "",
+        message: next ? "Race plan saved." : "Race plan removed.",
+      });
     } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
+      setEditor((current) => ({
+        ...current,
+        saving: false,
+        error: (e as Error).message,
+      }));
     }
   }
 
@@ -163,12 +186,12 @@ function UpcomingRace({
             : "Switch to My Garmin to plan a race."}
         </p>
       )}
-      {error && (
+      {editable && error && (
         <div className="alert" role="alert">
           {error}
         </div>
       )}
-      {message && (
+      {editable && message && (
         <p className="hint" role="status">
           {message}
         </p>
@@ -239,10 +262,7 @@ function UpcomingRace({
                 type="button"
                 className="text-button"
                 disabled={saving}
-                onClick={() => {
-                  setDraft(null);
-                  setError("");
-                }}
+                onClick={() => setDraft(null)}
               >
                 Cancel
               </button>
@@ -255,8 +275,6 @@ function UpcomingRace({
               className="button secondary"
               disabled={saving}
               onClick={() => {
-                setError("");
-                setMessage("");
                 setDraft(
                   plan ?? { name: "", race_date: today, distance: "5k" },
                 );
@@ -286,6 +304,8 @@ export default function Races({
   imperial,
   today,
   planVersion,
+  planEditor,
+  setPlanEditor,
   onPlanChanged,
 }: {
   source: Source;
@@ -293,6 +313,8 @@ export default function Races({
   imperial: boolean;
   today: string;
   planVersion: number;
+  planEditor: RacePlanEditor;
+  setPlanEditor: SetRacePlanEditor;
   onPlanChanged: () => void;
 }) {
   const [races, setRaces] = useState<RaceData | null>(null);
@@ -459,6 +481,8 @@ export default function Races({
       {races && (
         <UpcomingRace
           plan={races.planned_race}
+          editor={planEditor}
+          setEditor={setPlanEditor}
           goalSeconds={
             races.planned_race
               ? races.goals[races.planned_race.distance]

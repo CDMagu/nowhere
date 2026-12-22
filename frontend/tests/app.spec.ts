@@ -1182,6 +1182,13 @@ test("upcoming race counts profile calendar days and displays the planned distan
     await card.getByLabel("Planned race name").fill("Harbour 10K");
     await card.getByLabel("Planned race date").fill(upcoming);
     await card.getByLabel("Planned race distance").selectOption("10k");
+    await page.getByRole("button", { name: "Previous period" }).click();
+    await expect(card.getByLabel("Planned race name")).toHaveValue(
+      "Harbour 10K",
+    );
+    await expect(card.getByLabel("Planned race date")).toHaveValue(upcoming);
+    await expect(card.getByLabel("Planned race distance")).toHaveValue("10k");
+    const currentEnd = await page.getByLabel("Period end date").inputValue();
     const saveGate = Promise.withResolvers<void>();
     await page.route("**/api/planned-race", async (route) => {
       await saveGate.promise;
@@ -1194,11 +1201,14 @@ test("upcoming race counts profile calendar days and displays the planned distan
         return (
           url.pathname === "/api/races" &&
           url.searchParams.get("source") === "live" &&
-          url.searchParams.get("end") !== status.today
+          url.searchParams.get("end") !== currentEnd
         );
       });
       await page.getByRole("button", { name: "Previous period" }).click();
       expect((await periodLoaded).ok()).toBeTruthy();
+      await expect(
+        card.getByRole("button", { name: "Save planned race" }),
+      ).toBeDisabled();
     } finally {
       saveGate.resolve();
     }
