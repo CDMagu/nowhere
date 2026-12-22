@@ -312,7 +312,7 @@ def export(source: Source = 'live', format: Literal['csv', 'json'] = 'csv'):
         payload = {'version': 1, 'source': source, 'profile': store.setting('profile', DEFAULT_PROFILE) if source == 'live' else {**DEFAULT_PROFILE, 'timezone': 'UTC'},
                    'activities': activities, 'health': store.records(source, 'health'), 'devices': store.get(source, 'devices', 'all'), 'extras': store.records(source, 'extra'), 'race_predictions': store.records(source, 'race_prediction'),
                    'official_races': store.records(source, 'official_race'), 'race_goals': store.records(source, 'race_goal'),
-                   'favourite_activity_ids': sorted(ids)}
+                   'favourite_activity_ids': sorted(ids), 'planned_race': store.get(source, 'planned_race', 'upcoming')}
         return Response(json.dumps(payload, indent=2), media_type='application/json', headers={'Content-Disposition': f'attachment; filename="nowhere-{source}.json"'})
     columns = ['id', 'name', 'type', 'sport', 'start_time', 'distance_meters', 'duration_seconds', 'pace_seconds_km', 'avg_hr_bpm', 'max_hr_bpm', 'calories', 'elevation_gain_meters', 'avg_cadence', 'avg_power_watts', 'training_load']
     out = io.StringIO(); writer = csv.DictWriter(out, fieldnames=columns, extrasaction='ignore'); writer.writeheader()
@@ -342,6 +342,11 @@ def healthcheck():
     return {'status': 'ok'}
 
 RaceDistance = Literal['5k', '10k', 'half', 'marathon']
+
+class PlannedRace(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    race_date: date
+    distance: RaceDistance
 
 class RaceResult(BaseModel):
     name: str = Field(min_length=1, max_length=160)
@@ -385,7 +390,35 @@ def race_dashboard(source: Source = 'demo', start: date | None = None, end: date
     return {'history': [p for p in eligible if not start or p['date'] >= start.isoformat()],
             'latest': eligible[-1] if eligible else legacy if legacy and not legacy['date'] and end == today() else None,
             'latest_by_distance': {key: next((p for p in reversed(eligible) if p['times'].get(key)), None) for key in DISTANCES},
-            'results': results, 'goals': {g['distance']: g['time_seconds'] for g in store.records(source, 'race_goal')}}
+            'results': results, 'goals': {g['distance']: g['time_seconds'] for g in store.records(source, 'race_goal')},
+            'planned_race': store.get(source, 'planned_race', 'upcoming')}
+
+
+@app.put('/api/planned-race')
+def save_planned_race(race: PlannedRace):
+    name = race.name.strip()
+    if not name:
+        raise HTTPException(422, 'Enter a race name.')
+    payload = {**race.model_dump(mode='json'), 'name': name}
+    if race.race_date < today():
+        # Edit the existing date without recreating a plan removed by another request.
+        with store.connect() as db:
+            cursor = db.execute("""
+                UPDATE records SET payload=?
+                WHERE source='live' AND kind='planned_race' AND id='upcoming'
+                    AND json_extract(payload, '$.race_date')=?
+            """, (json.dumps(payload), payload['race_date']))
+            if not cursor.rowcount:
+                raise HTTPException(422, 'Choose today or a future race date.')
+    else:
+        store.put('live', 'planned_race', 'upcoming', payload)
+    return payload
+
+
+@app.delete('/api/planned-race', status_code=204)
+def clear_planned_race():
+    with store.connect() as db:
+        db.execute("DELETE FROM records WHERE source='live' AND kind='planned_race' AND id='upcoming'")
 
 def validate_race(result: RaceResult):
     if result.race_date > today() or result.race_date < date(1970, 1, 1):

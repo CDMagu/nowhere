@@ -60,6 +60,32 @@ def test_races_validate_dates_distances_times_and_links(client):
     assert client.post('/api/races', json={**result, 'activity_id': 'run'}).status_code == 201
 
 
+def test_planned_race_is_a_single_live_record_separate_from_results(client, monkeypatch):
+    from backend.app import main
+    day = date(2026, 3, 8)
+    monkeypatch.setattr(main, 'today', lambda: day)
+    path = '/api/planned-race'
+    race = {'name': '  Spring race  ', 'race_date': '2026-03-08', 'distance': '10k'}
+    assert client.get('/api/races?source=live').json()['planned_race'] is None
+    for patch in [{'name': '   '}, {'distance': 'ultra'}, {'race_date': '2026-03-07'}]:
+        assert client.put(path, json={**race, **patch}).status_code == 422
+    assert client.put(path, json=race).json() == {**race, 'name': 'Spring race'}
+    revised = {**race, 'name': 'Summer race', 'race_date': '2026-06-08', 'distance': 'half'}
+    assert client.put(path, json=revised).json() == revised
+    live = client.get('/api/races?source=live&end=2026-03-07').json()
+    assert live['planned_race'] == revised and live['results'] == []
+    assert client.get('/api/races?source=demo').json()['planned_race'] is None
+    assert client.get('/api/export?source=live&format=json').json()['planned_race'] == revised
+    assert client.get('/api/export?source=demo&format=json').json()['planned_race'] is None
+    day = date(2026, 6, 9)
+    assert client.get('/api/races?source=live').json()['planned_race'] == revised
+    assert client.put(path, json={**revised, 'race_date': '2026-06-07'}).status_code == 422
+    assert client.put(path, json={**revised, 'name': 'Corrected summer race'}).json()['race_date'] == revised['race_date']
+    assert client.delete(path).status_code == 204
+    assert client.put(path, json=revised).status_code == 422
+    assert client.get('/api/races?source=live').json()['planned_race'] is None
+
+
 def test_prediction_only_refresh_and_busy_connection(client, monkeypatch):
     from contextlib import asynccontextmanager
     from backend.app import main, sync

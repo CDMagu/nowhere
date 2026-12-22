@@ -1,4 +1,4 @@
-import Races from "./Races";
+import Races, { type RacePlanEditor } from "./Races";
 import {
   MeasurementContext,
   measurements,
@@ -108,6 +108,13 @@ export default function App() {
   );
   const [days, setDays] = useState("28");
   const [activityRanges, setActivityRanges] = useState(emptyActivityRanges);
+  const [racePlanVersion, setRacePlanVersion] = useState(0);
+  const [racePlanEditor, setRacePlanEditor] = useState<RacePlanEditor>({
+    draft: null,
+    saving: false,
+    error: "",
+    message: "",
+  });
   const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [{ end }, setPeriodEnd] = useState<PeriodEnd>({ end: "" });
   const [dashboard, setDashboard] = useState<{
@@ -1051,6 +1058,10 @@ export default function App() {
                       data={data}
                       imperial={!!imperial}
                       today={status?.today ?? data.end}
+                      planVersion={racePlanVersion}
+                      planEditor={racePlanEditor}
+                      setPlanEditor={setRacePlanEditor}
+                      onPlanChanged={() => setRacePlanVersion((v) => v + 1)}
                     />
                   )}
                   {tab === "analysis" && (
