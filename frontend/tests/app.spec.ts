@@ -1169,7 +1169,6 @@ test("upcoming race counts profile calendar days and displays the planned distan
     });
   });
   try {
-    await request.delete("/api/planned-race");
     await request.put("/api/race-goals/10k", { data: { time_seconds: 3000 } });
     await page.goto("/");
     await page
@@ -1254,9 +1253,7 @@ test("upcoming race counts profile calendar days and displays the planned distan
     expect(races.planned_race).toBeNull();
     expect(races.results).toEqual(initial.results);
   } finally {
-    if (initial.planned_race)
-      await request.put("/api/planned-race", { data: initial.planned_race });
-    else await request.delete("/api/planned-race");
+    await request.delete("/api/planned-race");
     if (initial.goals["10k"])
       await request.put("/api/race-goals/10k", {
         data: { time_seconds: initial.goals["10k"] },

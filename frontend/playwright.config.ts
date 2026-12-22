@@ -2,8 +2,8 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
-const credentialTestDir = realpathSync(
-  mkdtempSync(join(tmpdir(), "nowhere-e2e-credentials-")),
+const testRuntimeDir = realpathSync(
+  mkdtempSync(join(tmpdir(), "nowhere-e2e-")),
 );
 export default defineConfig({
   testDir: "./tests",
@@ -21,9 +21,9 @@ export default defineConfig({
     url: "http://127.0.0.1:8001/api/health",
     reuseExistingServer: false,
     env: {
-      APP_DATA_DIR: "../data/e2e",
-      GARMINTOKENS: join(credentialTestDir, "garmin"),
-      GARMINTOKENS_BASE64: join(credentialTestDir, "legacy-base64"),
+      APP_DATA_DIR: join(testRuntimeDir, "data"),
+      GARMINTOKENS: join(testRuntimeDir, "garmin"),
+      GARMINTOKENS_BASE64: join(testRuntimeDir, "legacy-base64"),
       GARMIN_MCP_COMMAND: "nowhere-test-no-garmin-installed",
     },
   },
