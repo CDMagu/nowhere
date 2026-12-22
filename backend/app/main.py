@@ -397,7 +397,9 @@ def race_dashboard(source: Source = 'demo', start: date | None = None, end: date
 @app.put('/api/planned-race')
 def save_planned_race(race: PlannedRace):
     if race.race_date < today():
-        raise HTTPException(422, 'Choose today or a future race date.')
+        existing = store.get('live', 'planned_race', 'upcoming')
+        if not existing or race.race_date.isoformat() != existing['race_date']:
+            raise HTTPException(422, 'Choose today or a future race date.')
     name = race.name.strip()
     if not name:
         raise HTTPException(422, 'Enter a race name.')

@@ -108,6 +108,7 @@ export default function App() {
   );
   const [days, setDays] = useState("28");
   const [activityRanges, setActivityRanges] = useState(emptyActivityRanges);
+  const [racePlanVersion, setRacePlanVersion] = useState(0);
   const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [{ end }, setPeriodEnd] = useState<PeriodEnd>({ end: "" });
   const [dashboard, setDashboard] = useState<{
@@ -1051,6 +1052,8 @@ export default function App() {
                       data={data}
                       imperial={!!imperial}
                       today={status?.today ?? data.end}
+                      planVersion={racePlanVersion}
+                      onPlanChanged={() => setRacePlanVersion((v) => v + 1)}
                     />
                   )}
                   {tab === "analysis" && (

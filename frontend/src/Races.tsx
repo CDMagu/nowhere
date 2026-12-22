@@ -197,7 +197,13 @@ function UpcomingRace({
                 <input
                   type="date"
                   required
-                  min={today}
+                  min={
+                    plan &&
+                    plan.race_date < today &&
+                    draft.race_date === plan.race_date
+                      ? plan.race_date
+                      : today
+                  }
                   value={draft.race_date}
                   onChange={(e) =>
                     setDraft({ ...draft, race_date: e.target.value })
@@ -279,11 +285,15 @@ export default function Races({
   data,
   imperial,
   today,
+  planVersion,
+  onPlanChanged,
 }: {
   source: Source;
   data: Dashboard;
   imperial: boolean;
   today: string;
+  planVersion: number;
+  onPlanChanged: () => void;
 }) {
   const [races, setRaces] = useState<RaceData | null>(null);
   const [selected, setSelected] = useState<RaceDistance>(() => {
@@ -319,7 +329,7 @@ export default function Races({
         if (e.name !== "AbortError") setError(e.message);
       });
     return () => controller.abort();
-  }, [source, data, version]);
+  }, [source, data, version, planVersion]);
   const savedGoal = races?.goals[selected];
   useEffect(() => {
     setGoal(savedGoal ? raceClock(savedGoal) : "");
@@ -459,7 +469,7 @@ export default function Races({
           editable={isLive}
           onChange={(planned_race) => {
             setRaces((current) => current && { ...current, planned_race });
-            setVersion((v) => v + 1);
+            onPlanChanged();
           }}
         />
       )}

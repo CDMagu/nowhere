@@ -1182,7 +1182,26 @@ test("upcoming race counts profile calendar days and displays the planned distan
     await card.getByLabel("Planned race name").fill("Harbour 10K");
     await card.getByLabel("Planned race date").fill(upcoming);
     await card.getByLabel("Planned race distance").selectOption("10k");
-    await card.getByRole("button", { name: "Save planned race" }).click();
+    const saveGate = Promise.withResolvers<void>();
+    await page.route("**/api/planned-race", async (route) => {
+      await saveGate.promise;
+      await route.continue();
+    });
+    try {
+      await card.getByRole("button", { name: "Save planned race" }).click();
+      const periodLoaded = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === "/api/races" &&
+          url.searchParams.get("source") === "live" &&
+          url.searchParams.get("end") !== status.today
+        );
+      });
+      await page.getByRole("button", { name: "Previous period" }).click();
+      expect((await periodLoaded).ok()).toBeTruthy();
+    } finally {
+      saveGate.resolve();
+    }
     await expect(card).toContainText("10 days to go");
     await expect(card).toContainText("Goal pace 5:00 /km");
     await expect(
@@ -1211,6 +1230,13 @@ test("upcoming race counts profile calendar days and displays the planned distan
     raceDay.setUTCDate(raceDay.getUTCDate() + 1);
     profileToday = raceDay.toISOString().slice(0, 10);
     await page.clock.runFor(3100);
+    await expect(card).toContainText("Race date passed");
+    await card.getByRole("button", { name: "Edit planned race" }).click();
+    await card.getByLabel("Planned race name").fill("Corrected harbour race");
+    await card.getByRole("button", { name: "Save planned race" }).click();
+    await expect(
+      card.getByRole("heading", { name: "Corrected harbour race" }),
+    ).toBeVisible();
     await expect(card).toContainText("Race date passed");
     await card.getByRole("button", { name: "Remove planned race" }).click();
     await expect(card).toContainText("Race plan removed.");
