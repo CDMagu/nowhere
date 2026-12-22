@@ -396,15 +396,22 @@ def race_dashboard(source: Source = 'demo', start: date | None = None, end: date
 
 @app.put('/api/planned-race')
 def save_planned_race(race: PlannedRace):
-    if race.race_date < today():
-        existing = store.get('live', 'planned_race', 'upcoming')
-        if not existing or race.race_date.isoformat() != existing['race_date']:
-            raise HTTPException(422, 'Choose today or a future race date.')
     name = race.name.strip()
     if not name:
         raise HTTPException(422, 'Enter a race name.')
     payload = {**race.model_dump(mode='json'), 'name': name}
-    store.put('live', 'planned_race', 'upcoming', payload)
+    if race.race_date < today():
+        # Edit the existing date without recreating a plan removed by another request.
+        with store.connect() as db:
+            cursor = db.execute("""
+                UPDATE records SET payload=?
+                WHERE source='live' AND kind='planned_race' AND id='upcoming'
+                    AND json_extract(payload, '$.race_date')=?
+            """, (json.dumps(payload), payload['race_date']))
+            if not cursor.rowcount:
+                raise HTTPException(422, 'Choose today or a future race date.')
+    else:
+        store.put('live', 'planned_race', 'upcoming', payload)
     return payload
 
 

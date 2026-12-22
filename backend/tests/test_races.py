@@ -82,6 +82,7 @@ def test_planned_race_is_a_single_live_record_separate_from_results(client, monk
     assert client.put(path, json={**revised, 'race_date': '2026-06-07'}).status_code == 422
     assert client.put(path, json={**revised, 'name': 'Corrected summer race'}).json()['race_date'] == revised['race_date']
     assert client.delete(path).status_code == 204
+    assert client.put(path, json=revised).status_code == 422
     assert client.get('/api/races?source=live').json()['planned_race'] is None
 
 
