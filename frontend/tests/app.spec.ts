@@ -4,7 +4,7 @@ import { stepPeriod } from "../src/periodNavigation";
 test("weekly goal shows remaining distance and uses the profile's current week", async ({
   page,
 }) => {
-  await page.clock.setFixedTime(new Date("2025-04-07T12:00:00Z"));
+  await page.clock.install({ time: new Date("2025-04-07T12:00:00Z") });
   let today = "2025-04-12";
   let units = "metric";
   let weeklyDistance = 24;
@@ -47,6 +47,7 @@ test("weekly goal shows remaining distance and uses the profile's current week",
 
   weeklyDistance = 0;
   today = "2025-04-14";
+  await page.clock.runFor(3100);
   await expect(card).toContainText("30.0 km remaining · 6 days left after today");
 
   today = "2025-04-13";
@@ -67,6 +68,7 @@ test("weekly goal shows remaining distance and uses the profile's current week",
 
   refreshFails = true;
   today = "2025-04-14";
+  await page.clock.runFor(3100);
   await expect(card).toContainText("Weekly goal progress unavailable.");
   await expect(card).not.toContainText("Goal reached");
 });
@@ -112,6 +114,7 @@ test.describe("period navigation", () => {
   test("steps through ranges and returns to the profile's today", async ({
     page,
   }) => {
+    await page.clock.install();
     let today = "2025-04-10";
     await page.route("**/api/status", async (route) => {
       const response = await route.fetch();
@@ -208,6 +211,7 @@ test.describe("period navigation", () => {
 
     await end.fill("2025-04-09");
     today = "2025-04-08";
+    await page.clock.runFor(3100);
     await expect(end).toHaveValue(today);
     await expect(jumpToToday).toBeDisabled();
     await expect(page.getByText(/– 8 April 2025$/)).toBeVisible();
@@ -1138,6 +1142,90 @@ test("global timezone suggestions and compact hover explanations", async ({
     await expect(page.getByRole("tooltip")).toContainText("running total");
   } finally {
     await request.put("/api/profile", { data: original });
+  }
+});
+
+test("upcoming race counts profile calendar days and displays the planned distance goal", async ({
+  page,
+  request,
+}) => {
+  await page.clock.install();
+  const initial = await (await request.get("/api/races?source=live")).json();
+  const status = await (await request.get("/api/status")).json();
+  const raceDay = new Date(`${status.today}T00:00:00Z`);
+  raceDay.setUTCDate(raceDay.getUTCDate() + 10);
+  const upcoming = raceDay.toISOString().slice(0, 10);
+  let profileToday = status.today;
+  await page.route("**/api/status", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...data,
+        today: profileToday,
+        profile: { ...data.profile, units: "metric" },
+      },
+    });
+  });
+  try {
+    await request.delete("/api/planned-race");
+    await request.put("/api/race-goals/10k", { data: { time_seconds: 3000 } });
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: "Race centre", exact: true })
+      .click();
+    const card = page.getByRole("region", { name: "Upcoming race" });
+    await expect(card).toContainText("Switch to My Garmin to plan a race.");
+    await page.getByRole("button", { name: "My Garmin" }).click();
+    await card.getByRole("button", { name: "Plan a race" }).click();
+    await card.getByLabel("Planned race name").fill("Harbour 10K");
+    await card.getByLabel("Planned race date").fill(upcoming);
+    await card.getByLabel("Planned race distance").selectOption("10k");
+    await card.getByRole("button", { name: "Save planned race" }).click();
+    await expect(card).toContainText("10 days to go");
+    await expect(card).toContainText("Goal pace 5:00 /km");
+    await expect(
+      page.getByRole("heading", { name: "5K prediction history" }),
+    ).toBeVisible();
+
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Race centre", exact: true })
+      .click();
+    await expect(
+      card.getByRole("heading", { name: "Harbour 10K" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Previous period" }).click();
+    await expect(card).toContainText("10 days to go");
+    await card.getByRole("button", { name: "Edit planned race" }).click();
+    await card.getByLabel("Planned race name").fill("Updated harbour race");
+    await card.getByRole("button", { name: "Save planned race" }).click();
+    await expect(
+      card.getByRole("heading", { name: "Updated harbour race" }),
+    ).toBeVisible();
+
+    profileToday = upcoming;
+    await page.clock.runFor(3100);
+    await expect(card).toContainText("Race day");
+    raceDay.setUTCDate(raceDay.getUTCDate() + 1);
+    profileToday = raceDay.toISOString().slice(0, 10);
+    await page.clock.runFor(3100);
+    await expect(card).toContainText("Race date passed");
+    await card.getByRole("button", { name: "Remove planned race" }).click();
+    await expect(card).toContainText("Race plan removed.");
+    const races = await (await request.get("/api/races?source=live")).json();
+    expect(races.planned_race).toBeNull();
+    expect(races.results).toEqual(initial.results);
+  } finally {
+    if (initial.planned_race)
+      await request.put("/api/planned-race", { data: initial.planned_race });
+    else await request.delete("/api/planned-race");
+    if (initial.goals["10k"])
+      await request.put("/api/race-goals/10k", {
+        data: { time_seconds: initial.goals["10k"] },
+      });
+    else await request.delete("/api/race-goals/10k");
   }
 });
 

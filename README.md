@@ -24,6 +24,7 @@ The documented installation targets are Windows, macOS and Linux. Local automate
 - Race centre for 5K, 10K, half marathon and marathon: saved Garmin prediction
   trends, finish-time goals and target pace, official race logs, personal bests,
   result comparisons, optional Garmin run links and CSV race-log exports.
+- In **Race centre → Upcoming race**, plan one race with a name, date and standard distance. The countdown uses your profile timezone and shows the saved goal pace for that distance. The plan stays separate from official results and is included in JSON exports and database backups.
 - Garmin training status, VO₂ max, personal records, lactate threshold and other performance metrics where supported.
 - Analysis with selectable sports and measurements, session exclusions, duration filters, trends, a training calendar, cumulative distance and weekday habits.
 - Daily, biweekly, monthly, six-month, yearly and all-time views, plus additional short periods.

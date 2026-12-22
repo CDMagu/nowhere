@@ -2728,6 +2728,9 @@ summary:focus-visible {
   pointer-events: none;
 }
 .race-page { display: grid; gap: 24px; min-width: 0; }
+.upcoming-race { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.race-plan-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.race-plan-actions .button { white-space: normal; }
 .race-prediction { padding: 20px; min-width: 0; }
 .race-prediction.selected { border-color: var(--accent); }
 .race-distance { padding: 0; color: var(--text); font-size: 1rem; font-weight: 600; margin-bottom: 12px; text-align: left; }

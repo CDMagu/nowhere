@@ -21,6 +21,7 @@ const distances = {
   marathon: { label: "Marathon", meters: 42195 },
 };
 type RaceDistance = keyof typeof distances;
+type RacePlan = { name: string; race_date: string; distance: RaceDistance };
 type Snapshot = {
   date: string | null;
   date_basis: string;
@@ -44,6 +45,7 @@ type RaceData = {
   latest_by_distance: Record<RaceDistance, Snapshot | null>;
   results: Result[];
   goals: Partial<Record<RaceDistance, number>>;
+  planned_race: RacePlan | null;
 };
 
 export function raceClock(value: number | null | undefined): string {
@@ -77,6 +79,200 @@ const changeText = (seconds: number) =>
   seconds === 0
     ? "unchanged"
     : `${raceClock(Math.abs(seconds))} ${seconds < 0 ? "faster" : "slower"}`;
+
+function UpcomingRace({
+  plan,
+  goalSeconds,
+  today,
+  imperial,
+  editable,
+  onChange,
+}: {
+  plan: RacePlan | null;
+  goalSeconds?: number;
+  today: string;
+  imperial: boolean;
+  editable: boolean;
+  onChange: (plan: RacePlan | null) => void;
+}) {
+  const [draft, setDraft] = useState<RacePlan | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  // Compare calendar dates from the profile timezone without browser timezone or DST offsets.
+  const daysLeft = plan
+    ? (Date.parse(`${plan.race_date}T00:00:00Z`) -
+        Date.parse(`${today}T00:00:00Z`)) /
+      86400000
+    : 0;
+  const distance = plan ? distances[plan.distance] : null;
+
+  async function save(next: RacePlan | null) {
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      if (next) {
+        const plan = await api<RacePlan>("/planned-race", {
+          method: "PUT",
+          body: JSON.stringify(next),
+        });
+        onChange(plan);
+      } else {
+        await api("/planned-race", { method: "DELETE" });
+        onChange(null);
+      }
+      setDraft(null);
+      setMessage(next ? "Race plan saved." : "Race plan removed.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section
+      className="card upcoming-race"
+      aria-labelledby="upcoming-race-heading"
+    >
+      <h2 id="upcoming-race-heading">Upcoming race</h2>
+      {plan && distance ? (
+        <>
+          <h3>{plan.name}</h3>
+          <p className="hint">
+            {dateLabel(plan.race_date, true)} · {distance.label}
+          </p>
+          <p className="stat-value">
+            {daysLeft < 0
+              ? "Race date passed"
+              : daysLeft === 0
+                ? "Race day"
+                : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} to go`}
+          </p>
+          <p className="hint">
+            {goalSeconds
+              ? `Goal pace ${pace(goalSeconds / (distance.meters / 1000), imperial)} /${imperial ? "mi" : "km"}`
+              : `Set a ${distance.label} finish-time goal to see your goal pace.`}
+          </p>
+        </>
+      ) : (
+        <p className="hint">
+          {editable
+            ? "Add a race to see your countdown and goal pace."
+            : "Switch to My Garmin to plan a race."}
+        </p>
+      )}
+      {error && (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <p className="hint" role="status">
+          {message}
+        </p>
+      )}
+      {editable &&
+        (draft ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save(draft);
+            }}
+          >
+            <div className="race-form">
+              <label>
+                Planned race name
+                <input
+                  required
+                  maxLength={160}
+                  value={draft.name}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  disabled={saving}
+                />
+              </label>
+              <label>
+                Planned race date
+                <input
+                  type="date"
+                  required
+                  min={today}
+                  value={draft.race_date}
+                  onChange={(e) =>
+                    setDraft({ ...draft, race_date: e.target.value })
+                  }
+                  disabled={saving}
+                />
+              </label>
+              <label>
+                Planned race distance
+                <select
+                  value={draft.distance}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      distance: e.target.value as RaceDistance,
+                    })
+                  }
+                  disabled={saving}
+                >
+                  {Object.entries(distances).map(([key, entry]) => (
+                    <option key={key} value={key}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="race-plan-actions">
+              <button className="button secondary" disabled={saving}>
+                Save planned race
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={saving}
+                onClick={() => {
+                  setDraft(null);
+                  setError("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="race-plan-actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={saving}
+              onClick={() => {
+                setError("");
+                setMessage("");
+                setDraft(
+                  plan ?? { name: "", race_date: today, distance: "5k" },
+                );
+              }}
+            >
+              {plan ? "Edit planned race" : "Plan a race"}
+            </button>
+            {plan && (
+              <button
+                type="button"
+                className="text-button"
+                disabled={saving}
+                onClick={() => void save(null)}
+              >
+                Remove planned race
+              </button>
+            )}
+          </div>
+        ))}
+    </section>
+  );
+}
 
 export default function Races({
   source,
@@ -116,7 +312,9 @@ export default function Races({
     if (data.timeframe !== "all") query.set("start", data.start);
     setError("");
     api<RaceData>(`/races?${query}`, { signal: controller.signal })
-      .then(setRaces)
+      .then((result) => {
+        if (!controller.signal.aborted) setRaces(result);
+      })
       .catch((e) => {
         if (e.name !== "AbortError") setError(e.message);
       });
@@ -247,6 +445,23 @@ export default function Races({
         <p role="status" className="hint">
           {message}
         </p>
+      )}
+      {races && (
+        <UpcomingRace
+          plan={races.planned_race}
+          goalSeconds={
+            races.planned_race
+              ? races.goals[races.planned_race.distance]
+              : undefined
+          }
+          today={today}
+          imperial={imperial}
+          editable={isLive}
+          onChange={(planned_race) => {
+            setRaces((current) => current && { ...current, planned_race });
+            setVersion((v) => v + 1);
+          }}
+        />
       )}
       <div className="filter-row">
         <button
