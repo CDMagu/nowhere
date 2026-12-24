@@ -141,6 +141,10 @@ def test_reconcile_ambiguous_rows_and_exact_catalogue_identity():
         active(key=BENCH), active(start='second'),
     ]}))
     assert not {row['id'] for row in swapped} & {row['id'] for row in first}
+    edited_and_swapped = strength.reconcile(first, strength.parse_sets({'exerciseSets': [
+        active(key=BENCH, weight=32000), active(start='second', weight=52000),
+    ]}))
+    assert not {row['id'] for row in edited_and_swapped} & {row['id'] for row in first}
     variants = catalogue_entries({'categories': {
         'PLANK': {'exercises': {'PLANK': {'primaryMuscles': ['ABS'], 'secondaryMuscles': ['ABS', 'CHEST']}}},
         'SUSPENSION': {'exercises': {'PLANK': {'primaryMuscles': ['GLUTES'], 'secondaryMuscles': []}}},

@@ -1,3 +1,4 @@
+import type { StrengthData, Workout } from "../src/strengthData";
 import { test, expect } from "@playwright/test";
 
 test("strength heatmap shares counts with keyboard drill-down and workout details", async ({
@@ -26,6 +27,7 @@ test("strength heatmap shares counts with keyboard drill-down and workout detail
     map.getByRole("button", { name: "Quadriceps 8", exact: true }),
   ).toBeVisible();
   await expect(panel.getByText("8 primary · 0 secondary sets")).toBeVisible();
+  await expect(map.getByText(/4 warm-up/)).toBeVisible();
   await page.getByRole("checkbox", { name: "Compare previous period" }).check();
   await expect(
     map.getByRole("region", { name: "Previous period" }),
@@ -52,6 +54,11 @@ test("strength heatmap shares counts with keyboard drill-down and workout detail
   await expect(progression.getByLabel("Exercise variant")).toHaveValue(
     "SQUAT:BARBELL_BACK_SQUAT",
   );
+  await expect(
+    progression
+      .getByRole("region", { name: "Previous included workout" })
+      .getByRole("button"),
+  ).toHaveCount(2);
   await progression.getByLabel("Rep count").selectOption("5");
   await expect(
     progression.getByRole("heading", { name: "Period best" }),
@@ -70,6 +77,7 @@ test("strength workout is usable from the activity log on a small screen", async
   await page.getByLabel("Filter sport").selectOption("strength");
   await page.getByText("Full-body strength", { exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Full-body strength" });
+  await expect(dialog.getByText("45m", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Front", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Back", { exact: true })).toBeVisible();
   await dialog
@@ -83,4 +91,75 @@ test("strength workout is usable from the activity log on a small screen", async
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(overflow).toBe(false);
+});
+
+test("weighted holds compare time at the same load", async ({ page }) => {
+  await page.route("**/api/strength?source=demo", async (route) => {
+    const response = await route.fetch();
+    const data: StrengthData = await response.json();
+    for (const [index, workout] of data.workouts.entries()) {
+      const plank = workout.sets.find((set) => set.exercise === "PLANK:PLANK")!;
+      Object.assign(plank, { load: index % 2 ? 15 : 10, load_kind: "added" });
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  const progression = page.locator("#strength-progression");
+  await progression.getByLabel("Exercise variant").selectOption("PLANK:PLANK");
+  const mode = progression.getByLabel("Compare by");
+  await expect(mode).toHaveValue("seconds:added:total:10.000");
+  await expect(
+    progression.getByRole("button", { name: /60 s/ }).first(),
+  ).toBeVisible();
+  await mode.selectOption("seconds:added:total:15.000");
+  await expect(
+    progression.getByRole("button", { name: /55 s/ }).first(),
+  ).toBeVisible();
+});
+
+test("a strength backfill can stop after the current workout", async ({
+  page,
+}) => {
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  await page.route("**/api/strength?source=live", async (route) => {
+    const response = await route.fetch({
+      url: route.request().url().replace("source=live", "source=demo"),
+    });
+    const data: StrengthData = await response.json();
+    const workouts: Workout[] = data.workouts.slice(0, 2).map((workout) => ({
+      ...workout,
+      status: calls.some((path) => path.includes(workout.id))
+        ? "empty"
+        : "pending",
+      sets: [],
+    }));
+    await route.fulfill({ response, json: { ...data, workouts } });
+  });
+  await page.route("**/api/strength/workouts/*/import", async (route) => {
+    calls.push(route.request().url());
+    started.resolve();
+    await finish.promise;
+    await route.fulfill({ json: { status: "empty" } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "My Garmin", exact: true }).click();
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  await page.getByText("Import strength history", { exact: true }).click();
+  await page.getByRole("button", { name: "Import sets (2)" }).click();
+  try {
+    await started.promise;
+    await page.getByRole("button", { name: "Stop after this workout" }).click();
+  } finally {
+    finish.resolve();
+  }
+  await expect(
+    page.getByText(/Stopped after checking 1 workout/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Import sets (1)" }),
+  ).toBeEnabled();
+  expect(calls).toHaveLength(1);
 });

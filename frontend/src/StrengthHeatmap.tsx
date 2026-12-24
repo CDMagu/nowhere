@@ -314,18 +314,13 @@ export function StrengthHeatmap({
                   choose={setRegion}
                 />
                 <p className="hint">
-                  {
-                    period.entries.filter(
-                      ({ set }) => set.classification === "working",
-                    ).length
-                  }{" "}
-                  working ·{" "}
-                  {
-                    period.entries.filter(
-                      ({ set }) => set.classification === "unclassified",
-                    ).length
-                  }{" "}
-                  unclassified sets
+                  {Object.entries(classes)
+                    .map(
+                      ([key, label]) =>
+                        `${period.entries.filter(({ set }) => set.classification === key).length} ${label.toLowerCase()}`,
+                    )
+                    .join(" · ")}{" "}
+                  sets
                 </p>
                 {unmapped.length > 0 && (
                   <details>

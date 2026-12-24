@@ -192,9 +192,12 @@ def reconcile(previous, incoming):
         anchor = row['anchor']
         match = dated.get(anchor) if anchor and new_anchors[anchor] == 1 else None
         positions = old_positions.get(fingerprint(row), set())
-        # If an otherwise identical row moved to a different timestamp, the anchor
-        # may have been reassigned during a reorder. Require review in that case.
-        ident = match['id'] if match and (not positions or anchor in positions) else None
+        # A changed variant or an identical row moved to a different timestamp
+        # means the anchor may have been reassigned during a reorder.
+        previous_exercise = match['data']['exercise'] if match else None
+        incoming_exercise = row['data']['exercise']
+        variant_changed = previous_exercise and incoming_exercise and previous_exercise != incoming_exercise
+        ident = match['id'] if match and not variant_changed and (not positions or anchor in positions) else None
         if not anchor and incoming_untimed[fingerprint(row)] == 1:
             ident = matches.get(fingerprint(row))
         row['id'] = ident or uuid4().hex
@@ -365,7 +368,8 @@ async def import_workout(ident: str):
     async with sync.operation_lock:
         try:
             async with adapter() as client:
-                rows = parse_sets(await client.call('get_activity_exercise_sets', {'activity_id': ident}))
+                payload = await client.call('get_activity_exercise_sets', {'activity_id': ident})
+            rows = parse_sets(payload)
             save_import(ident, 'imported' if rows else 'empty', rows)
         except NoData as exc:
             if exc.code == 'no_data':

@@ -934,6 +934,33 @@ export function ActivityDetail({
         <div className="empty">Loading activity…</div>
       ) : (
         <>
+          <p className="muted">
+            {dateLabel(data.activity.start_time, true)} ·{" "}
+            {label(data.activity.type)}
+          </p>
+          <div className="detail-stats">
+            {data.activity.sport !== "strength" && (
+              <Stat
+                name="Distance"
+                value={distance(data.activity.distance_meters, imperial)}
+                unit={imperial ? "mi" : "km"}
+                foot="Recorded by Garmin"
+              />
+            )}
+            <Stat
+              name="Duration"
+              value={duration(data.activity.duration_seconds)}
+              foot="Activity time"
+            />
+            {data.activity.sport !== "strength" && (
+              <Stat
+                name="Average pace"
+                value={pace(data.activity.pace_seconds_km, imperial)}
+                unit={`/${imperial ? "mi" : "km"}`}
+                foot="Total time ÷ distance"
+              />
+            )}
+          </div>
           {data.activity.sport === "strength" && (
             <StrengthWorkout
               id={id}
@@ -944,31 +971,6 @@ export function ActivityDetail({
               focusedSet={focusedStrengthSet}
               onExercise={onStrengthExercise}
             />
-          )}
-          <p className="muted">
-            {dateLabel(data.activity.start_time, true)} ·{" "}
-            {label(data.activity.type)}
-          </p>
-          {data.activity.sport !== "strength" && (
-            <div className="detail-stats">
-              <Stat
-                name="Distance"
-                value={distance(data.activity.distance_meters, imperial)}
-                unit={imperial ? "mi" : "km"}
-                foot="Recorded by Garmin"
-              />
-              <Stat
-                name="Duration"
-                value={duration(data.activity.duration_seconds)}
-                foot="Activity time"
-              />
-              <Stat
-                name="Average pace"
-                value={pace(data.activity.pace_seconds_km, imperial)}
-                unit={`/${imperial ? "mi" : "km"}`}
-                foot="Total time ÷ distance"
-              />
-            </div>
           )}
           <dl className="metric-grid">
             <div>

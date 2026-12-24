@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { weightFactor } from "./measurements";
 import type { Source } from "./types";
 import { api, dateLabel, fmt } from "./utils";
 import { StrengthFilters, StrengthHeatmap } from "./StrengthHeatmap";
@@ -20,26 +21,29 @@ import {
 type OpenWorkout = (id: string, setId?: string) => void;
 
 function metric({ set }: SetEntry) {
-  if (set.load_kind === "added" || set.load_kind === "assistance") {
-    if (set.load !== null && set.reps !== null && set.reps > 0)
-      return `load:${set.load_kind}:${set.load_basis}`;
-    return "";
-  }
+  const load = kg(set);
+  const timed = set.seconds !== null && set.seconds > 0 && !set.reps;
   if (
-    set.seconds !== null &&
-    !set.reps &&
-    (set.load === null || set.load === 0)
-  )
-    return "seconds";
+    (set.load_kind === "added" || set.load_kind === "assistance") &&
+    load !== null
+  ) {
+    const basis = `${set.load_kind}:${set.load_basis}`;
+    if (timed) return `seconds:${basis}:${load.toFixed(3)}`;
+    if (set.reps) return `load:${basis}`;
+  }
+  if (timed && (load === null || load === 0)) return "seconds";
   if (set.load_kind === "bodyweight" && set.reps !== null) return "reps";
   return "";
 }
 
-function metricLabel(value: string) {
+function metricLabel(value: string, unit: "kg" | "lb" | "st") {
   if (value === "seconds") return "Timed sets";
   if (value === "reps") return "Bodyweight reps";
-  const [, kind, basis] = value.split(":");
-  return `${loadKinds[kind as keyof typeof loadKinds]} · ${loadBases[basis as keyof typeof loadBases]}`;
+  const [, kind, basis, load] = value.split(":");
+  const label = `${loadKinds[kind as keyof typeof loadKinds]} · ${loadBases[basis as keyof typeof loadBases]}`;
+  return load === undefined
+    ? label
+    : `Timed sets · ${fmt(Number(load) * weightFactor(unit), 1)} ${unit} · ${label}`;
 }
 
 function Progression({
@@ -59,7 +63,8 @@ function Progression({
   const [chosenMode, setChosenMode] = useState("");
   const mode = modes.includes(chosenMode) ? chosenMode : modes[0];
   const loaded = mode?.startsWith("load:");
-  const assistance = mode?.includes(":assistance:");
+  const assistance = loaded && mode.includes(":assistance:");
+  const timed = mode?.startsWith("seconds");
   const comparable = all.filter((entry) => mode && metric(entry) === mode);
   const repCounts = [
     ...new Set(comparable.map(({ set }) => set.reps ?? 0)),
@@ -74,13 +79,8 @@ function Progression({
     : comparable;
   const value = ({ set }: SetEntry) =>
     loaded
-      ? kg(set)! *
-        (weightUnit === "lb"
-          ? 2.2046226218
-          : weightUnit === "st"
-            ? 0.1574730444
-            : 1)
-      : mode === "seconds"
+      ? kg(set)! * weightFactor(weightUnit)
+      : timed
         ? set.seconds!
         : set.reps!;
   const better = (left: SetEntry, right: SetEntry) =>
@@ -95,8 +95,14 @@ function Progression({
   );
   const periodBest = best(period);
   const allTimeBest = best(sameMetric);
-  const unit = loaded ? weightUnit : mode === "seconds" ? "s" : "reps";
-  const latest = all[0]?.workout;
+  const unit = loaded ? weightUnit : timed ? "s" : "reps";
+  const recent = [
+    ...new Map(
+      all
+        .filter(({ workout }) => workout.date <= end)
+        .map(({ workout }) => [workout.id, workout]),
+    ).values(),
+  ].slice(0, 2);
   const bestByDay = new Map<string, SetEntry>();
   for (const entry of period) {
     const previous = bestByDay.get(entry.workout.date);
@@ -106,12 +112,24 @@ function Progression({
   const highest = Math.max(1, ...[...bestByDay.values()].map(value));
   return (
     <>
-      {latest && (
-        <>
-          <h4>Latest included workout · {dateLabel(latest.date, true)}</h4>
+      {recent.map((session, index) => (
+        <section
+          key={session.id}
+          aria-label={
+            index === 0
+              ? "Latest included workout"
+              : "Previous included workout"
+          }
+        >
+          <h4>
+            {index === 0
+              ? "Latest included workout"
+              : "Previous included workout"}{" "}
+            · {dateLabel(session.date, true)}
+          </h4>
           <ul className="strength-set-links">
             {all
-              .filter(({ workout }) => workout.id === latest.id)
+              .filter(({ workout }) => workout.id === session.id)
               .map(({ workout, set }, index) => (
                 <li key={set.id}>
                   <button
@@ -132,8 +150,8 @@ function Progression({
                 </li>
               ))}
           </ul>
-        </>
-      )}
+        </section>
+      ))}
       {!modes.length ? (
         <p className="hint">
           No comparable measurements for this exercise under the current set
@@ -150,7 +168,7 @@ function Progression({
               >
                 {modes.map((item) => (
                   <option key={item} value={item}>
-                    {metricLabel(item)}
+                    {metricLabel(item, weightUnit)}
                   </option>
                 ))}
               </select>
@@ -242,6 +260,14 @@ function ImportHistory({
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const stopRequested = useRef(false);
+  useEffect(
+    () => () => {
+      stopRequested.current = true;
+    },
+    [],
+  );
   const candidates = workouts.filter(
     (item) =>
       from <= item.date &&
@@ -252,10 +278,13 @@ function ImportHistory({
     event.preventDefault();
     setError("");
     setBusy(true);
+    setStopping(false);
+    stopRequested.current = false;
     let completed = 0;
     let failed = 0;
     try {
       for (const workout of candidates) {
+        if (stopRequested.current) break;
         setStatus(`Checked ${completed} of ${candidates.length} workouts…`);
         const result = await api<Workout>(workoutURL(workout.id) + "/import", {
           method: "POST",
@@ -264,7 +293,7 @@ function ImportHistory({
         if (result.status === "failed") failed++;
       }
       setStatus(
-        `Checked ${completed} workouts${failed ? ` · ${failed} failed and can be retried` : ""}.`,
+        `${stopRequested.current ? "Stopped after checking" : "Checked"} ${completed} workout${completed === 1 ? "" : "s"}${failed ? ` · ${failed} failed and can be retried` : ""}.`,
       );
     } catch (e) {
       setError(
@@ -312,6 +341,19 @@ function ImportHistory({
             : "Import sets"}{" "}
           ({candidates.length})
         </button>
+        {busy && (
+          <button
+            className="button secondary"
+            disabled={stopping}
+            onClick={() => {
+              setStopping(true);
+              stopRequested.current = true;
+            }}
+            type="button"
+          >
+            Stop after this workout
+          </button>
+        )}
       </form>
       <p className="hint">
         Uses strength workout summaries already imported from Garmin.
