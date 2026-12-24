@@ -136,6 +136,8 @@ export default function App() {
   const [strengthFilters, setStrengthFilters] = useState(defaultFilters);
   const [strengthExercise, setStrengthExercise] = useState("");
   const [strengthVersion, setStrengthVersion] = useState(0);
+  const [focusStrengthProgression, setFocusStrengthProgression] =
+    useState(false);
   const [focusedStrengthSet, setFocusedStrengthSet] = useState<string>();
   const [comparison, setComparison] = useState<Activity[] | null>(null);
   const [version, setVersion] = useState(0);
@@ -236,12 +238,7 @@ export default function App() {
     setStrengthExercise(exercise);
     closeDetail();
     setTab("strength");
-    requestAnimationFrame(() => {
-      const field = document.querySelector<HTMLSelectElement>(
-        "#strength-progression select",
-      );
-      field?.focus();
-    });
+    setFocusStrengthProgression(true);
   }
   function setSource(s: Source) {
     setSourceState(s);
@@ -249,6 +246,7 @@ export default function App() {
     closeDetail();
     setStrengthFilters(defaultFilters);
     setStrengthExercise("");
+    setFocusStrengthProgression(false);
     setComparison(null);
   }
   async function updateFavourite(id: string, favourite: boolean) {
@@ -1108,7 +1106,12 @@ export default function App() {
                       version={`${version}:${strengthVersion}:${status?.last_sync ?? ""}`}
                       onOpen={openStrengthWorkout}
                       exercise={strengthExercise}
-                      onExercise={(value) => setStrengthExercise(value)}
+                      onExercise={setStrengthExercise}
+                      onInspectExercise={openStrengthExercise}
+                      focusProgression={focusStrengthProgression}
+                      onProgressionFocused={() =>
+                        setFocusStrengthProgression(false)
+                      }
                       filters={strengthFilters}
                       onFilters={setStrengthFilters}
                       weightUnit={measurementPrefs.weight_unit}

@@ -389,6 +389,9 @@ export default function Strength({
   onOpen,
   exercise,
   onExercise,
+  onInspectExercise,
+  focusProgression,
+  onProgressionFocused,
   filters,
   onFilters,
   weightUnit,
@@ -401,11 +404,21 @@ export default function Strength({
   onOpen: OpenWorkout;
   exercise: string;
   onExercise: (key: string) => void;
+  onInspectExercise: (key: string) => void;
+  focusProgression: boolean;
+  onProgressionFocused: () => void;
   filters: Filters;
   onFilters: (filters: Filters) => void;
   weightUnit: "kg" | "lb" | "st";
 }) {
   const [data, setData] = useState<StrengthData>();
+  const progressionSelect = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (focusProgression && progressionSelect.current) {
+      progressionSelect.current.focus();
+      onProgressionFocused();
+    }
+  }, [data, focusProgression, onProgressionFocused]);
   const [error, setError] = useState("");
   const [catalogueBusy, setCatalogueBusy] = useState(false);
   const [catalogueMessage, setCatalogueMessage] = useState("");
@@ -547,7 +560,7 @@ export default function Strength({
               }
               regions={data.regions}
               onOpen={onOpen}
-              onExercise={onExercise}
+              onExercise={onInspectExercise}
             />
           </section>
           <section className="card strength-card" id="strength-progression">
@@ -555,6 +568,7 @@ export default function Strength({
             <label>
               Exercise variant
               <select
+                ref={progressionSelect}
                 value={selected}
                 onChange={(event) => onExercise(event.target.value)}
               >

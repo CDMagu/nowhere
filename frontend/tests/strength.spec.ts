@@ -91,6 +91,17 @@ test("strength workout is usable from the activity log on a small screen", async
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(overflow).toBe(false);
+  await dialog
+    .locator(".strength-sets")
+    .getByRole("button", { name: "View progression" })
+    .first()
+    .click();
+  const exercise = page
+    .locator("#strength-progression")
+    .getByLabel("Exercise variant");
+  await expect(exercise).toHaveValue("SQUAT:BARBELL_BACK_SQUAT");
+  await expect(exercise).toBeFocused();
+  await expect(exercise).toBeInViewport();
 });
 
 test("weighted holds compare time at the same load", async ({ page }) => {
@@ -211,5 +222,56 @@ test("changing a workout's sport updates the open Strength workspace", async ({
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Quadriceps 0", exact: true }),
+  ).toBeVisible();
+});
+
+test("a failed first-open Garmin import updates the workout and coverage", async ({
+  page,
+  request,
+}) => {
+  const data: StrengthData = await (
+    await request.get("/api/strength?source=demo")
+  ).json();
+  const workout = {
+    ...data.workouts[0],
+    sets: [],
+    status: "pending" as Workout["status"],
+    message: null as string | null,
+  };
+  await page.route("**/api/strength?source=live", (route) =>
+    route.fulfill({ json: { ...data, workouts: [workout] } }),
+  );
+  await page.route(
+    `**/api/strength/workouts/${workout.id}?source=live`,
+    (route) => route.fulfill({ json: workout }),
+  );
+  await page.route(`**/api/strength/workouts/${workout.id}/import`, (route) => {
+    workout.status = "failed";
+    workout.message = "Garmin is rate limiting requests.";
+    return route.fulfill({ status: 503, json: { detail: workout.message } });
+  });
+  await page.route(
+    `**/api/activities/${workout.id}?source=live`,
+    async (route) => {
+      const response = await route.fetch({
+        url: route.request().url().replace("source=live", "source=demo"),
+      });
+      await route.fulfill({ response });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "My Garmin", exact: true }).click();
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  await page.getByRole("button", { name: /Full-body strength/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Full-body strength" });
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Garmin is rate limiting requests.",
+  );
+  await expect(dialog.getByRole("status")).toContainText(
+    "Could not load Garmin sets",
+  );
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(
+    page.getByText(/0 of 1 workouts have sets.+1 failed/),
   ).toBeVisible();
 });

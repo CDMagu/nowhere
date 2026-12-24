@@ -329,10 +329,28 @@ def get_regions():
     return REGIONS
 
 
+def observed_exercises(db, source):
+    entries = db.execute(
+        "SELECT kind, payload FROM records WHERE source=? AND kind IN ('strength_import', 'strength_edits')",
+        (source,),
+    )
+    keys = set()
+    for entry in entries:
+        data = json.loads(entry['payload'])
+        if entry['kind'] == 'strength_import':
+            keys.update(row['data']['exercise'] for row in data['rows'])
+        else:
+            keys.update(edit['changes'].get('exercise', edit['base'].get('exercise')) for edit in data.values())
+    return {key: {'label': exercise_label(key.split(':', 1)[1])}
+            for key in keys if key and not key.startswith('custom:')}
+
+
 @router.get('/catalogue')
 def get_catalogue(source: Source = 'demo'):
     garmin, builtin, _, _ = catalogue(source)
-    return {key: {'label': entry['label']} for key, entry in {**builtin, **garmin}.items()}
+    with store.connect() as db:
+        observed = observed_exercises(db, source)
+    return {key: {'label': entry['label']} for key, entry in {**observed, **builtin, **garmin}.items()}
 
 
 @router.post('/catalogue')
@@ -397,11 +415,20 @@ async def import_workout(ident: str):
     return get_workout(ident, 'live')
 
 
-def edit_entry(existing, row, known, changes):
-    if existing:
-        return {**existing, 'changes': {**existing['changes'], **changes}}
-    return {'base': row['data'] if row else {}, 'changes': changes,
-            'known': list(known), 'imported': row is not None}
+def update_edit(edits, set_id, row, known, changes):
+    existing = edits.get(set_id, {})
+    merged = {**existing.get('changes', {}), **changes}
+    if row:
+        merged = {key: value for key, value in merged.items() if value != row['data'][key]}
+        if not merged:
+            edits.pop(set_id, None)
+            return
+    edits[set_id] = {
+        'base': row['data'] if row else existing.get('base', {}),
+        'changes': merged,
+        'known': existing['known'] if existing else list(known),
+        'imported': row is not None or existing.get('imported', False),
+    }
 
 
 @router.put('/workouts/{ident}/sets/{set_id}')
@@ -422,24 +449,12 @@ def save_set(ident: str, set_id: str, body: SetInput):
             raise HTTPException(422, 'Choose an exercise or enter a custom exercise name.')
         key = data['exercise']
         if key and not body.custom_name:
-            # Validate catalogue choices and allow retaining an existing imported identifier.
             available = get_record(db, 'live', 'strength_catalogue', 'current')
-            if key not in available.get('entries', {}) and key not in available.get('builtin', BUILTIN):
-                edit = edits.get(set_id, {})
-                previous = {**edit.get('base', {}), **rows.get(set_id, {}).get('data', {}), **edit.get('changes', {})}
-                if key != previous.get('exercise'):
-                    raise HTTPException(422, 'Choose a listed exercise or enter a custom exercise name.')
+            if (key not in available.get('entries', {}) and key not in available.get('builtin', BUILTIN)
+                    and key not in observed_exercises(db, 'live')):
+                raise HTTPException(422, 'Choose a listed exercise or enter a custom exercise name.')
         ident_set = uuid4().hex if set_id == 'new' else set_id
-        # Store only edited imported fields so updates to untouched data can still flow through.
-        row = rows.get(set_id)
-        if row:
-            changes = {key: value for key, value in data.items() if value != row['data'][key]}
-            if changes:
-                edits[ident_set] = edit_entry(None, row, rows, changes)
-            else:
-                edits.pop(ident_set, None)
-        else:
-            edits[ident_set] = edit_entry(edits.get(set_id), None, rows, data)
+        update_edit(edits, ident_set, rows.get(set_id), rows, data)
         change_records(db, 'live', 'strength_edits', ident, edits)
     return get_workout(ident, 'live')
 
@@ -481,7 +496,8 @@ def tag_sets(ident: str, body: TagUpdate):
         for set_id in dict.fromkeys(body.ids):
             if set_id not in rows and set_id not in edits:
                 raise HTTPException(404, 'A selected set no longer exists. Reopen the workout.')
-            edits[set_id] = edit_entry(edits.get(set_id), rows.get(set_id), rows, changes)
+            if changes:
+                update_edit(edits, set_id, rows.get(set_id), rows, changes)
         change_records(db, 'live', 'strength_edits', ident, edits)
     return get_workout(ident, 'live')
 

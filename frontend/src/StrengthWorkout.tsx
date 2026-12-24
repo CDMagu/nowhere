@@ -323,6 +323,26 @@ function MappingEditor({
   );
 }
 
+async function importSets(
+  path: string,
+  update: (workout: Workout) => void,
+  signal?: AbortSignal,
+) {
+  try {
+    const workout = await api<Workout>(path + "/import", { method: "POST" });
+    if (!signal?.aborted) update(workout);
+  } catch (error) {
+    // Fatal Garmin replies can update the cached status before returning an HTTP error.
+    if (!signal?.aborted) {
+      const cached = await api<Workout>(path + "?source=live", {
+        signal,
+      }).catch(() => undefined);
+      if (cached && !signal?.aborted) update(cached);
+    }
+    throw error;
+  }
+}
+
 export function StrengthWorkout({
   id,
   source,
@@ -368,12 +388,9 @@ export function StrengthWorkout({
         if (source === "live" && data.status === "pending") {
           setBusy(true);
           try {
-            const imported = await api<Workout>(path + "/import", {
-              method: "POST",
-            });
-            if (!signal.aborted) setWorkout(imported);
-            onChanged();
+            await importSets(path, setWorkout, signal);
           } finally {
+            onChanged();
             if (!signal.aborted) setBusy(false);
           }
         }
@@ -398,17 +415,22 @@ export function StrengthWorkout({
     setBusy(true);
     setError("");
     try {
-      setWorkout(
-        await api<Workout>(path + suffix, {
-          method,
-          body: payload ? JSON.stringify(payload) : undefined,
-        }),
-      );
+      if (suffix === "/import") {
+        await importSets(path, setWorkout);
+      } else {
+        setWorkout(
+          await api<Workout>(path + suffix, {
+            method,
+            body: payload ? JSON.stringify(payload) : undefined,
+          }),
+        );
+      }
       setEditor(undefined);
       setSelected([]);
       onChanged();
     } catch (e) {
       setError((e as Error).message);
+      if (suffix === "/import") onChanged();
     } finally {
       setBusy(false);
     }
@@ -423,6 +445,11 @@ export function StrengthWorkout({
       }),
       ...(form.has("replace") && { tags: String(form.get("tags")).split(",") }),
     });
+  }
+  const exerciseChoices = { ...catalogue };
+  for (const set of workout?.sets ?? []) {
+    if (set.exercise && !set.custom_name)
+      exerciseChoices[set.exercise] ??= { label: set.label };
   }
   const editing = workout?.sets.find((set) => set.id === editor);
   const mappingSet = workout?.sets.find((set) => set.id === mapping);
@@ -520,7 +547,7 @@ export function StrengthWorkout({
           {editor === "new" && (
             <SetEditor
               key="new"
-              catalogue={catalogue}
+              catalogue={exerciseChoices}
               busy={busy}
               onCancel={() => setEditor(undefined)}
               onSave={(body) => void mutate("PUT", "/sets/new", body)}
@@ -645,7 +672,7 @@ export function StrengthWorkout({
                   <SetEditor
                     key={set.id}
                     set={set}
-                    catalogue={catalogue}
+                    catalogue={exerciseChoices}
                     busy={busy}
                     onCancel={() => setEditor(undefined)}
                     onSave={(body) =>

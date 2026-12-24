@@ -193,6 +193,11 @@ def test_keep_and_edit_imported_exercise_outside_catalogue(client, responses):
     amended = client.put(path, json={**payload, 'reps': 9})
     assert amended.status_code == 200
     assert amended.json()['sets'][0]['reps'] == 9
+    catalogue = client.get('/api/strength/catalogue?source=live').json()
+    assert catalogue['NEW_CATEGORY:NEW_LIFT']['label'] == 'New Lift'
+    added = client.put(endpoint + '/sets/new', json={**payload, 'reps': 6})
+    assert added.status_code == 200
+    assert {item['exercise'] for item in added.json()['sets']} == {'NEW_CATEGORY:NEW_LIFT'}
 
 
 def test_activity_strength_classification_uses_current_summary(client):
@@ -204,3 +209,13 @@ def test_activity_strength_classification_uses_current_summary(client):
     assert detail['type'] == 'strength_training'
     assert detail['duration_seconds'] == 2000
     assert client.get('/api/strength/workouts/42?source=live').status_code == 200
+
+def test_bulk_tagging_with_unchanged_values_keeps_sets_unedited(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([{'exerciseSets': [active()]}, {'exerciseSets': []}])
+    first = client.post(endpoint + '/import').json()['sets'][0]
+    tagged = client.put(endpoint + '/tags', json={'ids': [first['id']], 'classification': 'unclassified', 'tags': []})
+    assert tagged.status_code == 200
+    assert tagged.json()['sets'][0]['edited'] is False
+    assert client.post(endpoint + '/import').json()['sets'] == []
