@@ -26,6 +26,7 @@ export interface Mapping {
 
 export interface StrengthSet extends SetValues {
   id: string;
+  revision: string;
   label: string;
   mapping: Mapping;
   origin: "garmin" | "local";

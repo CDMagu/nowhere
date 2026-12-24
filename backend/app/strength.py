@@ -2,6 +2,7 @@
 import asyncio
 from collections import Counter
 from datetime import date
+from hashlib import sha256
 import json
 from typing import Literal
 from uuid import uuid4
@@ -23,6 +24,7 @@ Source = Literal['live', 'demo']
 Classification = Literal['working', 'warmup', 'unclassified']
 LoadKind = Literal['unknown', 'bodyweight', 'added', 'assistance']
 LoadBasis = Literal['unspecified', 'total', 'per_hand']
+LOAD_FIELDS = ('load', 'unit', 'load_kind', 'load_basis')
 
 
 class SetInput(BaseModel):
@@ -37,6 +39,7 @@ class SetInput(BaseModel):
     classification: Classification = 'unclassified'
     tags: list[str] = Field(default_factory=list, max_length=20)
     excluded: bool = False
+    expected_revision: str | None = Field(default=None, min_length=64, max_length=64)
 
     @field_validator('custom_name')
     @classmethod
@@ -179,8 +182,12 @@ def reconcile(previous, incoming):
     if [{k: v for k, v in row.items() if k != 'id'} for row in previous] == incoming:
         return previous
     old_positions = {}
+    old_fingerprints = Counter()
     for row in previous:
-        old_positions.setdefault(fingerprint(row), set()).add(row['anchor'])
+        signature = fingerprint(row)
+        old_fingerprints[signature] += 1
+        old_positions.setdefault(signature, set()).add(row['anchor'])
+    new_fingerprints = Counter(fingerprint(row) for row in incoming)
     old_anchors = Counter(row['anchor'] for row in previous)
     new_anchors = Counter(row['anchor'] for row in incoming)
     dated = {row['anchor']: row for row in previous if row['anchor'] and old_anchors[row['anchor']] == 1}
@@ -197,7 +204,8 @@ def reconcile(previous, incoming):
     for row in incoming:
         anchor = row['anchor']
         match = dated.get(anchor) if anchor and new_anchors[anchor] == 1 else None
-        positions = old_positions.get(fingerprint(row), set())
+        signature = fingerprint(row)
+        positions = old_positions.get(signature, set())
         # A changed variant or an identical row moved to a different timestamp
         # means the anchor may have been reassigned during a reorder.
         previous_exercise = match['data']['exercise'] if match else None
@@ -211,10 +219,14 @@ def reconcile(previous, incoming):
                  or incoming_variants[incoming_exercise] != previous_variants[incoming_exercise])
             and match and match['data'] != row['data']
         )
-        ident = (match['id'] if match and not variant_changed and not repeated_changes
+        # Identical efforts cannot establish which physical set survived an
+        # insertion or removal, even if Garmin reused an exact timestamp.
+        old_count, new_count = old_fingerprints[signature], new_fingerprints[signature]
+        identical_count_changed = max(old_count, new_count) > 1 and old_count != new_count
+        ident = (match['id'] if match and not variant_changed and not repeated_changes and not identical_count_changed
                  and (not positions or anchor in positions) else None)
-        if not anchor and incoming_untimed[fingerprint(row)] == 1:
-            ident = matches.get(fingerprint(row))
+        if not anchor and incoming_untimed[signature] == 1 and not identical_count_changed:
+            ident = matches.get(signature)
         row['id'] = ident or uuid4().hex
     return incoming
 
@@ -311,12 +323,18 @@ def workout_sets(imported, edits):
     return result
 
 
+def set_revision(data):
+    values = {key: data[key] for key in SetInput.model_fields if key != 'expected_revision'}
+    return sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+
+
 def present_workout(activity, imported, edits, overrides, garmin, builtin):
     sets = workout_sets(imported, edits)
     for item in sets:
         key = item['exercise']
         item['label'] = item['custom_name'] or (exercise_label(key.split(':', 1)[1]) if key else 'Unidentified exercise')
         item['mapping'] = effective_mapping(key, overrides, garmin, builtin)
+        item['revision'] = set_revision(item)
     return {'id': activity['id'], 'name': activity['name'], 'date': activity['start_time'][:10],
             'status': imported.get('status', 'pending'), 'message': imported.get('message'), 'sets': sets}
 
@@ -440,8 +458,16 @@ def update_edit(edits, set_id, row, known, changes):
     if row:
         recorded = row['data']
         effective = {**recorded, **updated}
+        if any(key in changes and changes[key] != effective[key] for key in LOAD_FIELDS):
+            # A weight and its interpretation form one correction. Retaining a
+            # unit alone could reinterpret a later Garmin measurement.
+            load = {key: changes.get(key, effective[key]) for key in LOAD_FIELDS}
+            for key in LOAD_FIELDS:
+                updated.pop(key, None)
+            if any(load[key] != recorded[key] for key in LOAD_FIELDS):
+                updated.update(load)
         for key, value in changes.items():
-            if value == effective[key]:
+            if key in LOAD_FIELDS or value == effective[key]:
                 continue
             if value == recorded[key]:
                 updated.pop(key, None)
@@ -471,7 +497,12 @@ def save_set(ident: str, set_id: str, body: SetInput):
         edits = get_record(db, 'live', 'strength_edits', ident)
         if set_id != 'new' and set_id not in rows and set_id not in edits:
             raise HTTPException(404, 'Strength set no longer exists. Reopen the workout.')
-        data = body.model_dump()
+        if set_id != 'new' and body.expected_revision:
+            edit = edits.get(set_id, {})
+            recorded = rows.get(set_id, {}).get('data', edit.get('base', {}))
+            if body.expected_revision != set_revision({**recorded, **edit.get('changes', {})}):
+                raise HTTPException(409, 'This set changed while you were editing it. Reopen the workout to review it.')
+        data = body.model_dump(exclude={'expected_revision'})
         if body.custom_name:
             data['exercise'] = 'custom:' + body.custom_name.casefold()
         if set_id == 'new' and not data['exercise']:

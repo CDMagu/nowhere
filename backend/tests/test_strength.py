@@ -262,3 +262,47 @@ def test_tagging_preserves_override_when_garmin_temporarily_matches_it(client, r
     assert client.put(endpoint + '/tags', json={'ids': [first['id']], 'tags': ['reviewed']}).status_code == 200
     corrected = client.post(endpoint + '/import').json()['sets'][0]
     assert (corrected['reps'], corrected['recorded']['reps'], corrected['tags']) == (8, 6, ['reviewed'])
+
+
+def test_load_correction_keeps_amount_and_basis_together(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([{'exerciseSets': [active(weight=weight)]} for weight in (50000, 52000)])
+    original = client.post(endpoint + '/import').json()['sets'][0]
+    path = endpoint + f"/sets/{original['id']}"
+    assert client.put(path, json={**original['recorded'], 'unit': 'lb', 'load_basis': 'per_hand'}).status_code == 200
+    refreshed = client.post(endpoint + '/import').json()['sets'][0]
+    assert (refreshed['load'], refreshed['unit'], refreshed['load_basis']) == (50, 'lb', 'per_hand')
+    assert (refreshed['recorded']['load'], refreshed['recorded']['unit']) == (52, 'kg')
+    reset = client.delete(path).json()['sets'][0]
+    assert (reset['load'], reset['unit'], reset['load_basis']) == (52, 'kg', 'unspecified')
+
+
+def test_deleted_identical_set_does_not_hide_a_surviving_set(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([
+        {'exerciseSets': [active(), active(start='second')]},
+        {'exerciseSets': [active()]},
+    ])
+    first = client.post(endpoint + '/import').json()['sets'][0]
+    path = endpoint + f"/sets/{first['id']}"
+    assert client.put(path, json={**first['recorded'], 'excluded': True}).status_code == 200
+    surviving, unmatched = client.post(endpoint + '/import').json()['sets']
+    assert not surviving['excluded'] and surviving['conflict'] is None
+    assert (unmatched['id'], unmatched['excluded'], unmatched['conflict']) == (first['id'], True, 'unmatched')
+
+
+def test_stale_set_edit_cannot_overwrite_a_refresh_or_another_edit(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([{'exerciseSets': [active(weight=weight)]} for weight in (50000, 52000)])
+    before = client.post(endpoint + '/import').json()['sets'][0]
+    refreshed = client.post(endpoint + '/import').json()['sets'][0]
+    path = endpoint + f"/sets/{refreshed['id']}"
+    assert client.put(path, json={**before['recorded'], 'expected_revision': before['revision'], 'reps': 8}).status_code == 409
+    tagged = client.put(endpoint + '/tags', json={'ids': [refreshed['id']], 'tags': ['form']}).json()['sets'][0]
+    assert client.put(path, json={**refreshed['recorded'], 'expected_revision': refreshed['revision'], 'reps': 8}).status_code == 409
+    saved = client.put(path, json={**tagged['recorded'], 'expected_revision': tagged['revision'], 'tags': tagged['tags'],
+                                   'reps': 8}).json()['sets'][0]
+    assert (saved['load'], saved['reps'], saved['tags']) == (52, 8, ['form'])

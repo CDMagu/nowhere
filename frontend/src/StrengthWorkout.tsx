@@ -47,6 +47,7 @@ function SetEditor({
   busy: boolean;
 }) {
   const listId = useId();
+  const [openedRevision] = useState(set?.revision);
   const values = new Map(
     Object.entries(catalogue).map(([key, entry]) => [
       `${entry.label} · ${key.split(":")[0].replaceAll("_", " ").toLowerCase()}`,
@@ -65,6 +66,7 @@ function SetEditor({
       form.get(name) === "" ? null : Number(form.get(name));
     onSave({
       exercise,
+      expected_revision: openedRevision,
       custom_name: exercise ? "" : name,
       reps: numeric("reps"),
       seconds: numeric("seconds"),
