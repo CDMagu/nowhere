@@ -1,0 +1,156 @@
+from contextlib import asynccontextmanager
+import sqlite3
+
+import pytest
+
+from backend.app import store, strength
+from backend.app.garmin import GarminError, NoData
+from backend.app.strength_catalog import BUILTIN, catalogue_entries, catalogue_snapshot
+
+SQUAT = 'SQUAT:BARBELL_BACK_SQUAT'
+BENCH = 'BENCH_PRESS:BARBELL_BENCH_PRESS'
+
+
+def activity(ident='42', day='2024-12-20'):
+    store.put('live', 'activity', ident, {
+        'id': ident, 'name': 'Test lift', 'type': 'strength_training',
+        'start_time': day + 'T10:00:00', 'duration_seconds': 2200,
+    })
+
+
+def active(start='2024-12-20T10:00:00.0', weight=50000, reps=5, key=SQUAT, duration=31):
+    category, name = key.split(':')
+    return {'setType': 'ACTIVE', 'startTime': start, 'duration': duration,
+            'weight': weight, 'repetitionCount': reps,
+            'exercises': [{'category': category, 'name': name, 'probability': 100}]}
+
+
+@pytest.fixture
+def responses(monkeypatch):
+    class Connector:
+        values = []
+        async def call(self, tool, args):
+            assert tool == 'get_activity_exercise_sets'
+            assert 'activity_id' in args
+            value = self.values.pop(0)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+    connector = Connector()
+
+    @asynccontextmanager
+    async def adapter():
+        yield connector
+
+    monkeypatch.setattr(strength, 'adapter', adapter)
+    return connector.values
+
+
+def test_import_shapes_and_refresh_preserve_corrections(client, responses):
+    activity()
+    assert client.get('/api/dashboard?source=live&sport=strength&end=2024-12-20').json()['summary']['sessions'] == 1
+    endpoint = '/api/strength/workouts/42'
+    assert client.get(endpoint + '?source=live').json()['status'] == 'pending'
+    timed = active(start='2024-12-20T10:01:00.0', weight=0, reps=None, key='PLANK:PLANK', duration=40)
+    responses.extend([
+        {'exerciseSets': [active(), {'setType': 'REST', 'weight': -1}, timed]},
+        {'exerciseSets': [timed, active(weight=52000, reps=6)]},
+        {'exerciseSets': timed},
+    ])
+    imported = client.post(endpoint + '/import').json()
+    assert imported['status'] == 'imported'
+    squat, hold = imported['sets']
+    assert (squat['exercise'], squat['load'], squat['recorded_weight_grams']) == (SQUAT, 50, 50000)
+    assert (hold['reps'], hold['seconds'], hold['load_kind']) == (None, 40, 'bodyweight')
+    corrected = client.put(endpoint + '/sets/' + squat['id'], json={
+        **squat['recorded'], 'classification': 'working', 'reps': 8, 'tags': [' Heavy ', 'HEAVY'],
+    })
+    assert corrected.status_code == 200
+    refreshed = client.post(endpoint + '/import').json()['sets']
+    assert [item['id'] for item in refreshed] == [hold['id'], squat['id']]
+    assert (refreshed[1]['load'], refreshed[1]['reps'], refreshed[1]['tags']) == (52, 8, ['heavy'])
+    assert refreshed[1]['recorded']['reps'] == 6
+    unmatched = client.post(endpoint + '/import').json()['sets'][1]
+    assert unmatched['conflict'] == 'unmatched'
+    kept = client.post(endpoint + f"/sets/{squat['id']}/keep").json()['sets'][1]
+    assert kept['origin'] == 'local' and not kept['conflict']
+    assert (kept['reps'], kept['load']) == (8, 52)
+
+
+def test_retry_partial_and_summary_only_edits(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([
+        NoData(code='unavailable_tool'), {'unsupported': True}, NoData(),
+        {'exerciseSets': [active()]}, GarminError('Temporary failure'),
+    ])
+    assert client.post(endpoint + '/import').json()['status'] == 'failed'
+    assert client.post(endpoint + '/import').json()['status'] == 'failed'
+    assert client.post(endpoint + '/import').json()['status'] == 'empty'
+    added = client.put(endpoint + '/sets/new', json={
+        'exercise': SQUAT, 'reps': 5, 'load': 50, 'load_kind': 'added',
+    })
+    assert added.status_code == 200
+    local = added.json()['sets'][0]
+    imported = client.post(endpoint + '/import').json()
+    assert [item['conflict'] for item in imported['sets']] == [None, 'overlap']
+    retained = client.post(endpoint + '/import').json()
+    assert retained['status'] == 'failed' and len(retained['sets']) == 2
+    tagged = client.put(endpoint + '/tags', json={'ids': [local['id']], 'classification': 'warmup',
+                                                      'tags': [' Technique ', 'technique']})
+    assert tagged.json()['sets'][1]['tags'] == ['technique']
+    assert tagged.json()['sets'][1]['classification'] == 'warmup'
+    assert len(client.delete(endpoint + f"/sets/{local['id']}").json()['sets']) == 1
+
+
+def test_mapping_override_and_backup_restore(client, db, monkeypatch):
+    activity()
+    activity('43')
+    for ident in ('42', '43'):
+        result = client.put(f'/api/strength/workouts/{ident}/sets/new', json={'exercise': SQUAT, 'reps': 10,
+                            'load': 24, 'unit': 'lb', 'load_basis': 'per_hand', 'load_kind': 'added', 'tags': ['form']})
+        assert result.status_code == 200
+    endpoint = '/api/strength/mapping'
+    query = {'exercise': SQUAT}
+    assert client.get(endpoint, params=query).json()['sets'] == 2
+    assert client.put(endpoint, params=query, json={'primary': ['QUADS'], 'secondary': ['QUADS']}).status_code == 422
+    assert client.put(endpoint, params=query, json={'primary': ['ABS'], 'secondary': []}).status_code == 200
+    store.put('live', 'strength_catalogue', 'current', catalogue_snapshot({
+        SQUAT: {**BUILTIN[SQUAT], 'primary': ['GLUTES'], 'secondary': [], 'source': 'garmin'},
+    }))
+    strength_export = client.get('/api/export?source=live&format=json').json()['strength']
+    assert strength_export['mapping_overrides'][SQUAT]['primary'] == ['ABS']
+    assert all(workout['sets'][0]['mapping']['source'] == 'user' for workout in strength_export['workouts'])
+    backup = db / 'restore.sqlite3'
+    backup.write_bytes(client.get('/api/backup').content)
+    with sqlite3.connect(backup) as restored:
+        assert restored.execute("SELECT count(*) FROM records WHERE kind='strength_edits'").fetchone()[0] == 2
+    monkeypatch.setattr(store, 'DB_PATH', backup)
+    assert client.get('/api/export?source=live&format=json').json()['strength'] == strength_export
+    assert client.delete(endpoint, params=query).status_code == 200
+    restored = client.get('/api/strength?source=live').json()
+    assert restored['workouts'][0]['sets'][0]['mapping']['source'] == 'garmin'
+    assert restored['workouts'][0]['sets'][0]['mapping']['primary'] == ['GLUTES']
+    assert not client.get('/api/export?source=demo&format=json').json()['strength']['mapping_overrides']
+
+
+def test_reconcile_ambiguous_rows_and_exact_catalogue_identity():
+    first = strength.reconcile([], strength.parse_sets({'exerciseSets': [active(), active(start='second', key=BENCH)]}))
+    swapped = strength.reconcile(first, strength.parse_sets({'exerciseSets': [
+        active(key=BENCH), active(start='second'),
+    ]}))
+    assert not {row['id'] for row in swapped} & {row['id'] for row in first}
+    variants = catalogue_entries({'categories': {
+        'PLANK': {'exercises': {'PLANK': {'primaryMuscles': ['ABS'], 'secondaryMuscles': ['ABS', 'CHEST']}}},
+        'SUSPENSION': {'exercises': {'PLANK': {'primaryMuscles': ['GLUTES'], 'secondaryMuscles': []}}},
+    }}, 'garmin')
+    assert variants['PLANK:PLANK']['secondary'] == ['CHEST']
+    assert variants['SUSPENSION:PLANK']['primary'] == ['GLUTES']
+
+
+def test_unidentified_candidates_and_empty_override():
+    ambiguous = active()
+    ambiguous['exercises'] += [{'category': 'ROW', 'name': 'BARBELL_ROW', 'probability': 100}]
+    assert strength.parse_sets([ambiguous])[0]['data']['exercise'] is None
+    assert strength.effective_mapping(SQUAT, {SQUAT: {'primary': [], 'secondary': []}}, BUILTIN, BUILTIN)['source'] == 'user'

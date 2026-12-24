@@ -1,3 +1,5 @@
+import { StrengthWorkout } from "./StrengthWorkout";
+import type { Filters } from "./strengthData";
 import { MetricInfo } from "./MetricInfo";
 import {
   useMeasurements,
@@ -537,6 +539,7 @@ export function ActivityTable({
             <option value="all">All sports</option>
             <option value="running">Running</option>
             <option value="football">Football</option>
+            <option value="strength">Strength</option>
             <option value="other">Other</option>
           </select>
           {onFavouritesOnlyChange && (
@@ -545,7 +548,9 @@ export function ActivityTable({
                 ref={favouritesFilterRef}
                 type="checkbox"
                 checked={favouritesOnly}
-                onChange={(event) => onFavouritesOnlyChange(event.target.checked)}
+                onChange={(event) =>
+                  onFavouritesOnlyChange(event.target.checked)
+                }
               />
               Favourites only
             </label>
@@ -871,12 +876,22 @@ export function ActivityDetail({
   imperial,
   onClose,
   onChanged,
+  strengthFilters,
+  setStrengthFilters,
+  focusedStrengthSet,
+  onStrengthExercise,
+  onStrengthChanged,
 }: {
   id: string;
   source: Source;
   imperial: boolean;
   onClose: () => void;
   onChanged: () => void;
+  strengthFilters: Filters;
+  setStrengthFilters: (filters: Filters) => void;
+  focusedStrengthSet?: string;
+  onStrengthExercise: (key: string) => void;
+  onStrengthChanged: () => void;
 }) {
   const measurementPrefs = useMeasurements();
   const [data, setData] = useState<Detail | null>(null);
@@ -919,29 +934,42 @@ export function ActivityDetail({
         <div className="empty">Loading activity…</div>
       ) : (
         <>
+          {data.activity.sport === "strength" && (
+            <StrengthWorkout
+              id={id}
+              source={source}
+              filters={strengthFilters}
+              setFilters={setStrengthFilters}
+              onChanged={onStrengthChanged}
+              focusedSet={focusedStrengthSet}
+              onExercise={onStrengthExercise}
+            />
+          )}
           <p className="muted">
             {dateLabel(data.activity.start_time, true)} ·{" "}
             {label(data.activity.type)}
           </p>
-          <div className="detail-stats">
-            <Stat
-              name="Distance"
-              value={distance(data.activity.distance_meters, imperial)}
-              unit={imperial ? "mi" : "km"}
-              foot="Recorded by Garmin"
-            />
-            <Stat
-              name="Duration"
-              value={duration(data.activity.duration_seconds)}
-              foot="Activity time"
-            />
-            <Stat
-              name="Average pace"
-              value={pace(data.activity.pace_seconds_km, imperial)}
-              unit={`/${imperial ? "mi" : "km"}`}
-              foot="Total time ÷ distance"
-            />
-          </div>
+          {data.activity.sport !== "strength" && (
+            <div className="detail-stats">
+              <Stat
+                name="Distance"
+                value={distance(data.activity.distance_meters, imperial)}
+                unit={imperial ? "mi" : "km"}
+                foot="Recorded by Garmin"
+              />
+              <Stat
+                name="Duration"
+                value={duration(data.activity.duration_seconds)}
+                foot="Activity time"
+              />
+              <Stat
+                name="Average pace"
+                value={pace(data.activity.pace_seconds_km, imperial)}
+                unit={`/${imperial ? "mi" : "km"}`}
+                foot="Total time ÷ distance"
+              />
+            </div>
+          )}
           <dl className="metric-grid">
             <div>
               <dt>Average heart rate · bpm</dt>
@@ -998,6 +1026,7 @@ export function ActivityDetail({
               >
                 <option value="running">Running</option>
                 <option value="football">Football</option>
+                <option value="strength">Strength</option>
                 <option value="other">Other</option>
               </select>
               <small>
@@ -1005,74 +1034,78 @@ export function ActivityDetail({
               </small>
             </label>
           )}
-          <div className="section-heading">
-            <h3>Lap splits</h3>
-            {source === "live" && (
-              <button
-                className="button secondary"
-                onClick={load}
-                disabled={busy}
-              >
-                <RefreshCw size={15} className={busy ? "spin" : ""} />
-                {busy ? "Loading…" : "Load Garmin splits"}
-              </button>
-            )}
-          </div>
-          {data.laps?.length ? (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Lap</th>
-                    <th>Distance</th>
-                    <th>Time</th>
-                    <th>Pace</th>
-                    <th>Avg. HR</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.laps.map((lap, i) => (
-                    <tr key={i}>
-                      <td>{String(lap.lap_number ?? i + 1)}</td>
-                      <td>
-                        {distance(lap.distance_meters, imperial)}{" "}
-                        {imperial ? "mi" : "km"}
-                      </td>
-                      <td>{clockDuration(lap.duration_seconds)}</td>
-                      <td>
-                        {pace(
-                          present(lap.distance_meters) &&
-                            lap.distance_meters > 0 &&
-                            present(lap.duration_seconds)
-                            ? lap.duration_seconds /
-                                (lap.distance_meters / 1000)
-                            : null,
-                          imperial,
-                        )}
-                      </td>
-                      <td>{fmt(lap.avg_hr_bpm)} bpm</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="hint">
-              {source === "live"
-                ? "Load splits while connected to Garmin. Once retrieved, they are cached for offline viewing."
-                : "No splits were recorded."}
-            </p>
+          {data.activity.sport !== "strength" && (
+            <>
+              <div className="section-heading">
+                <h3>Lap splits</h3>
+                {source === "live" && (
+                  <button
+                    className="button secondary"
+                    onClick={load}
+                    disabled={busy}
+                  >
+                    <RefreshCw size={15} className={busy ? "spin" : ""} />
+                    {busy ? "Loading…" : "Load Garmin splits"}
+                  </button>
+                )}
+              </div>
+              {data.laps?.length ? (
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Lap</th>
+                        <th>Distance</th>
+                        <th>Time</th>
+                        <th>Pace</th>
+                        <th>Avg. HR</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.laps.map((lap, i) => (
+                        <tr key={i}>
+                          <td>{String(lap.lap_number ?? i + 1)}</td>
+                          <td>
+                            {distance(lap.distance_meters, imperial)}{" "}
+                            {imperial ? "mi" : "km"}
+                          </td>
+                          <td>{clockDuration(lap.duration_seconds)}</td>
+                          <td>
+                            {pace(
+                              present(lap.distance_meters) &&
+                                lap.distance_meters > 0 &&
+                                present(lap.duration_seconds)
+                                ? lap.duration_seconds /
+                                    (lap.distance_meters / 1000)
+                                : null,
+                              imperial,
+                            )}
+                          </td>
+                          <td>{fmt(lap.avg_hr_bpm)} bpm</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="hint">
+                  {source === "live"
+                    ? "Load splits while connected to Garmin. Once retrieved, they are cached for offline viewing."
+                    : "No splits were recorded."}
+                </p>
+              )}
+              {data.zones != null && (
+                <details className="raw-details">
+                  <summary>Recorded heart-rate zones</summary>
+                  <JsonMetrics value={data.zones} />
+                </details>
+              )}
+              <details className="raw-details">
+                <summary>All returned activity fields</summary>
+                <JsonMetrics value={data.activity} />
+              </details>
+            </>
           )}
-          {data.zones != null && (
-            <details className="raw-details">
-              <summary>Recorded heart-rate zones</summary>
-              <JsonMetrics value={data.zones} />
-            </details>
-          )}
-          <details className="raw-details">
-            <summary>All returned activity fields</summary>
-            <JsonMetrics value={data.activity} />
-          </details>
         </>
       )}
     </Modal>

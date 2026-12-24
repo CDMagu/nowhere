@@ -232,7 +232,9 @@ export default function Analysis({
       "football",
     ]);
     return Array.isArray(v)
-      ? v.filter((x) => ["running", "football", "other"].includes(x))
+      ? v.filter((x) =>
+          ["running", "football", "strength", "other"].includes(x),
+        )
       : ["running", "football"];
   });
   const [excluded, setExcluded] = useState<string[]>(() => {
@@ -412,7 +414,7 @@ export default function Analysis({
         <fieldset>
           <legend>Activities to include</legend>
           <div className="analysis-options">
-            {["running", "football", "other"].map((s) => (
+            {["running", "football", "strength", "other"].map((s) => (
               <label key={s}>
                 <input
                   type="checkbox"

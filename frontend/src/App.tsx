@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Dumbbell,
   Footprints,
   Heart,
   LayoutDashboard,
@@ -52,6 +53,8 @@ import {
 } from "./components";
 import Settings from "./Settings";
 import Analysis from "./Analysis";
+import Strength from "./Strength";
+import { defaultFilters } from "./strengthData";
 import ThemeControl from "./ThemeControl";
 
 const tabs: { id: Tab; label: string; icon: typeof ActivityIcon }[] = [
@@ -59,6 +62,7 @@ const tabs: { id: Tab; label: string; icon: typeof ActivityIcon }[] = [
   { id: "running", label: "Running", icon: Footprints },
   { id: "races", label: "Race centre", icon: TrendingUp },
   { id: "football", label: "Football", icon: ActivityIcon },
+  { id: "strength", label: "Strength", icon: Dumbbell },
   { id: "recovery", label: "Health & recovery", icon: Heart },
   { id: "activities", label: "Activities", icon: List },
   { id: "analysis", label: "Analysis", icon: TrendingUp },
@@ -80,6 +84,10 @@ const titles: Record<Tab, [string, string]> = {
   football: [
     "From the road to the pitch.",
     "A complementary view of your football training.",
+  ],
+  strength: [
+    "Strength training",
+    "Review your workouts, lift progression and muscle groups.",
   ],
   recovery: [
     "The other half of training.",
@@ -125,6 +133,10 @@ export default function App() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<string | null>(null);
+  const [strengthFilters, setStrengthFilters] = useState(defaultFilters);
+  const [strengthExercise, setStrengthExercise] = useState("");
+  const [strengthVersion, setStrengthVersion] = useState(0);
+  const [focusedStrengthSet, setFocusedStrengthSet] = useState<string>();
   const [comparison, setComparison] = useState<Activity[] | null>(null);
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState("");
@@ -212,10 +224,31 @@ export default function App() {
     if (today)
       setPeriodEnd((period) => stepPeriod(period, days, today, direction));
   }
+  function closeDetail() {
+    setFocusedStrengthSet(undefined);
+    setDetail(null);
+  }
+  function openStrengthWorkout(id: string, setId?: string) {
+    setFocusedStrengthSet(setId);
+    setDetail(id);
+  }
+  function openStrengthExercise(exercise: string) {
+    setStrengthExercise(exercise);
+    closeDetail();
+    setTab("strength");
+    requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLSelectElement>(
+        "#strength-progression select",
+      );
+      field?.focus();
+    });
+  }
   function setSource(s: Source) {
     setSourceState(s);
     localStorage.setItem("nowhere-source", s);
-    setDetail(null);
+    closeDetail();
+    setStrengthFilters(defaultFilters);
+    setStrengthExercise("");
     setComparison(null);
   }
   async function updateFavourite(id: string, favourite: boolean) {
@@ -325,7 +358,7 @@ export default function App() {
                 className={`nav-item ${tab === id ? "active" : ""}`}
                 onClick={() => {
                   setTab(id);
-                  setDetail(null);
+                  closeDetail();
                   setComparison(null);
                 }}
                 aria-current={tab === id ? "page" : undefined}
@@ -605,7 +638,8 @@ export default function App() {
                     status &&
                     !status.sync.running &&
                     tab !== "recovery" &&
-                    tab !== "races" && (
+                    tab !== "races" &&
+                    tab !== "strength" && (
                       <section className="card">
                         <Empty
                           title={
@@ -1064,6 +1098,22 @@ export default function App() {
                       onPlanChanged={() => setRacePlanVersion((v) => v + 1)}
                     />
                   )}
+                  {tab === "strength" && (
+                    <Strength
+                      key={source}
+                      source={source}
+                      start={data.start}
+                      end={data.end}
+                      timeframe={data.timeframe}
+                      version={`${strengthVersion}:${status?.last_sync ?? ""}`}
+                      onOpen={openStrengthWorkout}
+                      exercise={strengthExercise}
+                      onExercise={(value) => setStrengthExercise(value)}
+                      filters={strengthFilters}
+                      onFilters={setStrengthFilters}
+                      weightUnit={measurementPrefs.weight_unit}
+                    />
+                  )}
                   {tab === "analysis" && (
                     <Analysis key={source} data={data} imperial={!!imperial} />
                   )}
@@ -1110,8 +1160,13 @@ export default function App() {
             id={detail}
             source={source}
             imperial={imperial}
-            onClose={() => setDetail(null)}
+            onClose={closeDetail}
             onChanged={() => setVersion((v) => v + 1)}
+            strengthFilters={strengthFilters}
+            setStrengthFilters={setStrengthFilters}
+            focusedStrengthSet={focusedStrengthSet}
+            onStrengthExercise={openStrengthExercise}
+            onStrengthChanged={() => setStrengthVersion((value) => value + 1)}
           />
         )}{" "}
         {comparison && (
