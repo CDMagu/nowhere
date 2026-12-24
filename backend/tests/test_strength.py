@@ -219,3 +219,46 @@ def test_bulk_tagging_with_unchanged_values_keeps_sets_unedited(client, response
     assert tagged.status_code == 200
     assert tagged.json()['sets'][0]['edited'] is False
     assert client.post(endpoint + '/import').json()['sets'] == []
+
+
+def test_deleted_same_exercise_set_does_not_inherit_another_sets_edit(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([
+        {'exerciseSets': [active(weight=60000), active(start='second', weight=90000, reps=3)]},
+        {'exerciseSets': [active(weight=92000, reps=3)]},
+    ])
+    first = client.post(endpoint + '/import').json()['sets'][0]
+    assert client.put(endpoint + f"/sets/{first['id']}", json={**first['recorded'], 'reps': 8}).status_code == 200
+    surviving, unmatched = client.post(endpoint + '/import').json()['sets']
+    assert (surviving['load'], surviving['reps']) == (92, 3)
+    assert (unmatched['id'], unmatched['load'], unmatched['reps'], unmatched['conflict']) == (first['id'], 60, 8, 'unmatched')
+
+
+def test_corrected_imported_exercise_can_overlap_local_set(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.append({'exerciseSets': [active(key=BENCH)]})
+    local = client.put(endpoint + '/sets/new', json={
+        'exercise': SQUAT, 'reps': 5, 'load': 50, 'load_kind': 'added',
+    }).json()['sets'][0]
+    imported, _ = client.post(endpoint + '/import').json()['sets']
+    path = endpoint + f"/sets/{imported['id']}"
+    edited = client.put(path, json={**imported['recorded'], 'exercise': SQUAT}).json()['sets']
+    assert edited[1]['id'] == local['id'] and edited[1]['conflict'] == 'overlap'
+    kept = client.post(endpoint + f"/sets/{local['id']}/keep").json()['sets']
+    assert kept[1]['conflict'] is None
+    tagged = client.put(endpoint + '/tags', json={'ids': [imported['id']], 'tags': ['technique']}).json()['sets']
+    assert tagged[1]['conflict'] is None
+
+
+def test_tagging_preserves_override_when_garmin_temporarily_matches_it(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([{'exerciseSets': [active(reps=reps)]} for reps in (5, 8, 6)])
+    first = client.post(endpoint + '/import').json()['sets'][0]
+    assert client.put(endpoint + f"/sets/{first['id']}", json={**first['recorded'], 'reps': 8}).status_code == 200
+    assert client.post(endpoint + '/import').json()['sets'][0]['reps'] == 8
+    assert client.put(endpoint + '/tags', json={'ids': [first['id']], 'tags': ['reviewed']}).status_code == 200
+    corrected = client.post(endpoint + '/import').json()['sets'][0]
+    assert (corrected['reps'], corrected['recorded']['reps'], corrected['tags']) == (8, 6, ['reviewed'])

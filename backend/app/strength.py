@@ -185,6 +185,7 @@ def reconcile(previous, incoming):
     new_anchors = Counter(row['anchor'] for row in incoming)
     dated = {row['anchor']: row for row in previous if row['anchor'] and old_anchors[row['anchor']] == 1}
     previous_variants = Counter(row['data']['exercise'] for row in previous)
+    incoming_variants = Counter(row['data']['exercise'] for row in incoming)
     changed_variants = Counter(
         row['data']['exercise'] for row in incoming
         if row['anchor'] not in dated or dated[row['anchor']]['data'] != row['data']
@@ -204,8 +205,12 @@ def reconcile(previous, incoming):
         variant_changed = previous_exercise and incoming_exercise and previous_exercise != incoming_exercise
         # Multiple changed rows of a repeated exercise could have swapped start
         # times. Preserve exact matches and surface any attached edits for review.
-        repeated_changes = (previous_variants[incoming_exercise] > 1 and changed_variants[incoming_exercise] > 1
-                            and match and match['data'] != row['data'])
+        repeated_changes = (
+            previous_variants[incoming_exercise] > 1
+            and (changed_variants[incoming_exercise] > 1
+                 or incoming_variants[incoming_exercise] != previous_variants[incoming_exercise])
+            and match and match['data'] != row['data']
+        )
         ident = (match['id'] if match and not variant_changed and not repeated_changes
                  and (not positions or anchor in positions) else None)
         if not anchor and incoming_untimed[fingerprint(row)] == 1:
@@ -254,6 +259,18 @@ def load_kg(data):
     return value * .45359237 if value is not None and data['unit'] == 'lb' else value
 
 
+def overlap_signature(data):
+    return json.dumps([data['exercise'], data['reps'], data['seconds'], load_kg(data)])
+
+
+def imported_set_values(rows, edits):
+    return {row['id']: {**row['data'], **edits.get(row['id'], {}).get('changes', {})} for row in rows}
+
+
+def overlap_snapshot(rows, edits):
+    return {ident: overlap_signature(data) for ident, data in imported_set_values(rows, edits).items()}
+
+
 def may_overlap(local, imported):
     if not local['exercise'] or local['exercise'] != imported['exercise']:
         return False
@@ -270,21 +287,23 @@ def may_overlap(local, imported):
 
 def workout_sets(imported, edits):
     source_rows = {row['id']: row for row in imported.get('rows', [])}
+    imported_values = imported_set_values(source_rows.values(), edits)
     result = []
     for ident, row in source_rows.items():
-        edit = edits.get(ident, {})
-        effective = {**row['data'], **edit.get('changes', {})}
-        result.append({**effective, 'id': ident, 'origin': 'garmin', 'edited': bool(edit),
+        result.append({**imported_values[ident], 'id': ident, 'origin': 'garmin', 'edited': ident in edits,
                        'recorded': row['data'], 'recorded_weight_grams': row['recorded_weight_grams'], 'conflict': None})
     for ident, edit in edits.items():
         if ident in source_rows:
             continue
         effective = {**edit['base'], **edit['changes']}
-        # A newly returned matching set may be the same physical effort.
-        known = set(edit['known'])
+        # A new or corrected matching set may be the same physical effort.
+        known = edit['known']
+        if isinstance(known, list):
+            known = {key: overlap_signature(imported_values[key]) for key in known if key in imported_values}
         overlap = any(
-            row['id'] not in known and may_overlap(effective, row['data'])
-            for row in source_rows.values()
+            not candidate['excluded'] and known.get(key) != overlap_signature(candidate)
+            and may_overlap(effective, candidate)
+            for key, candidate in imported_values.items()
         )
         result.append({**effective, 'id': ident, 'origin': 'local', 'edited': True, 'recorded': None,
                        'recorded_weight_grams': None,
@@ -417,16 +436,26 @@ async def import_workout(ident: str):
 
 def update_edit(edits, set_id, row, known, changes):
     existing = edits.get(set_id, {})
-    merged = {**existing.get('changes', {}), **changes}
+    updated = dict(existing.get('changes', {}))
     if row:
-        merged = {key: value for key, value in merged.items() if value != row['data'][key]}
-        if not merged:
+        recorded = row['data']
+        effective = {**recorded, **updated}
+        for key, value in changes.items():
+            if value == effective[key]:
+                continue
+            if value == recorded[key]:
+                updated.pop(key, None)
+            else:
+                updated[key] = value
+        if not updated:
             edits.pop(set_id, None)
             return
+    else:
+        updated.update(changes)
     edits[set_id] = {
         'base': row['data'] if row else existing.get('base', {}),
-        'changes': merged,
-        'known': existing['known'] if existing else list(known),
+        'changes': updated,
+        'known': existing['known'] if existing else known,
         'imported': row is not None or existing.get('imported', False),
     }
 
@@ -454,7 +483,8 @@ def save_set(ident: str, set_id: str, body: SetInput):
                     and key not in observed_exercises(db, 'live')):
                 raise HTTPException(422, 'Choose a listed exercise or enter a custom exercise name.')
         ident_set = uuid4().hex if set_id == 'new' else set_id
-        update_edit(edits, ident_set, rows.get(set_id), rows, data)
+        known = overlap_snapshot(rows.values(), edits) if set_id == 'new' else {}
+        update_edit(edits, ident_set, rows.get(set_id), known, data)
         change_records(db, 'live', 'strength_edits', ident, edits)
     return get_workout(ident, 'live')
 
@@ -477,7 +507,7 @@ def keep_set(ident: str, set_id: str):
         db.execute('BEGIN IMMEDIATE')
         edits = get_record(db, 'live', 'strength_edits', ident)
         rows = get_record(db, 'live', 'strength_import', ident).get('rows', [])
-        known = [row['id'] for row in rows]
+        known = overlap_snapshot(rows, edits)
         if set_id not in edits or set_id in known:
             raise HTTPException(409, 'This set no longer needs review.')
         edits[set_id].update(known=known, imported=False)
@@ -497,7 +527,7 @@ def tag_sets(ident: str, body: TagUpdate):
             if set_id not in rows and set_id not in edits:
                 raise HTTPException(404, 'A selected set no longer exists. Reopen the workout.')
             if changes:
-                update_edit(edits, set_id, rows.get(set_id), rows, changes)
+                update_edit(edits, set_id, rows.get(set_id), {}, changes)
         change_records(db, 'live', 'strength_edits', ident, edits)
     return get_workout(ident, 'live')
 
