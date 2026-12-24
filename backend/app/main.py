@@ -229,9 +229,11 @@ async def activity(ident: str, source: Source = 'demo', refresh: bool = False):
             raise HTTPException(409, 'Wait for the current Garmin operation before loading splits.')
         try:
             cached = await sync.detail(ident)
+            base = store.get(source, 'activity', ident) or base
         except GarminError as exc:
             raise HTTPException(409 if exc.code == 'busy' else 503, str(exc))
-    cached['activity'] = normalize(cached.get('activity') or base)
+    detail = cached.get('activity') or {}
+    cached['activity'] = normalize({**base, **detail, 'type': base.get('type') or detail.get('type')})
     if source == 'live':
         cached['activity']['sport'] = store.setting('sport_overrides', {}).get(ident, cached['activity']['sport'])
     cached['activity']['favourite'] = store.get(source, 'favourite', ident) is True

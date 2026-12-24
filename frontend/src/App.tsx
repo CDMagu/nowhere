@@ -1105,7 +1105,7 @@ export default function App() {
                       start={data.start}
                       end={data.end}
                       timeframe={data.timeframe}
-                      version={`${strengthVersion}:${status?.last_sync ?? ""}`}
+                      version={`${version}:${strengthVersion}:${status?.last_sync ?? ""}`}
                       onOpen={openStrengthWorkout}
                       exercise={strengthExercise}
                       onExercise={(value) => setStrengthExercise(value)}

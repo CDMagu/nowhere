@@ -184,6 +184,11 @@ def reconcile(previous, incoming):
     old_anchors = Counter(row['anchor'] for row in previous)
     new_anchors = Counter(row['anchor'] for row in incoming)
     dated = {row['anchor']: row for row in previous if row['anchor'] and old_anchors[row['anchor']] == 1}
+    previous_variants = Counter(row['data']['exercise'] for row in previous)
+    changed_variants = Counter(
+        row['data']['exercise'] for row in incoming
+        if row['anchor'] not in dated or dated[row['anchor']]['data'] != row['data']
+    )
     untimed = Counter(fingerprint(row) for row in previous if not row['anchor'])
     incoming_untimed = Counter(fingerprint(row) for row in incoming if not row['anchor'])
     matches = {fingerprint(row): row['id'] for row in previous
@@ -197,7 +202,12 @@ def reconcile(previous, incoming):
         previous_exercise = match['data']['exercise'] if match else None
         incoming_exercise = row['data']['exercise']
         variant_changed = previous_exercise and incoming_exercise and previous_exercise != incoming_exercise
-        ident = match['id'] if match and not variant_changed and (not positions or anchor in positions) else None
+        # Multiple changed rows of a repeated exercise could have swapped start
+        # times. Preserve exact matches and surface any attached edits for review.
+        repeated_changes = (previous_variants[incoming_exercise] > 1 and changed_variants[incoming_exercise] > 1
+                            and match and match['data'] != row['data'])
+        ident = (match['id'] if match and not variant_changed and not repeated_changes
+                 and (not positions or anchor in positions) else None)
         if not anchor and incoming_untimed[fingerprint(row)] == 1:
             ident = matches.get(fingerprint(row))
         row['id'] = ident or uuid4().hex
@@ -249,7 +259,7 @@ def may_overlap(local, imported):
         return False
     # Manual sets often omit duration or weight. Use shared reps or duration as
     # evidence, and compare duration only when reps are unavailable on both sides.
-    if local['reps'] is not None and imported['reps'] is not None:
+    if local['reps'] and imported['reps']:
         compatible = local['reps'] == imported['reps']
     else:
         a, b = local['seconds'], imported['seconds']
@@ -415,7 +425,8 @@ def save_set(ident: str, set_id: str, body: SetInput):
             # Validate catalogue choices and allow retaining an existing imported identifier.
             available = get_record(db, 'live', 'strength_catalogue', 'current')
             if key not in available.get('entries', {}) and key not in available.get('builtin', BUILTIN):
-                previous = {**rows.get(set_id, {}).get('data', {}), **edits.get(set_id, {}).get('changes', {})}
+                edit = edits.get(set_id, {})
+                previous = {**edit.get('base', {}), **rows.get(set_id, {}).get('data', {}), **edit.get('changes', {})}
                 if key != previous.get('exercise'):
                     raise HTTPException(422, 'Choose a listed exercise or enter a custom exercise name.')
         ident_set = uuid4().hex if set_id == 'new' else set_id

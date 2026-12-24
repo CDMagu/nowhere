@@ -163,3 +163,53 @@ test("a strength backfill can stop after the current workout", async ({
   ).toBeEnabled();
   expect(calls).toHaveLength(1);
 });
+
+test("changing a workout's sport updates the open Strength workspace", async ({
+  page,
+  request,
+}) => {
+  const data: StrengthData = await (
+    await request.get("/api/strength?source=demo")
+  ).json();
+  const workout = data.workouts[0];
+  let classified = true;
+  await page.route("**/api/strength?source=live", (route) =>
+    route.fulfill({ json: { ...data, workouts: classified ? [workout] : [] } }),
+  );
+  await page.route(
+    `**/api/strength/workouts/${workout.id}?source=live`,
+    (route) => route.fulfill({ json: workout }),
+  );
+  await page.route(
+    `**/api/activities/${workout.id}?source=live`,
+    async (route) => {
+      const response = await route.fetch({
+        url: route.request().url().replace("source=live", "source=demo"),
+      });
+      await route.fulfill({ response });
+    },
+  );
+  await page.route(`**/api/activities/${workout.id}/sport`, (route) => {
+    classified = false;
+    return route.fulfill({ json: { sport: "other" } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "My Garmin", exact: true }).click();
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  const workouts = page
+    .getByRole("heading", { name: "Workouts in this period" })
+    .locator("..");
+  await workouts.getByRole("button", { name: /Full-body strength/ }).click();
+  const detail = page.getByRole("dialog", { name: "Full-body strength" });
+  await detail.getByLabel("Classify in nowhere").selectOption("other");
+  await expect(
+    detail.getByRole("heading", { name: "Workout sets" }),
+  ).toHaveCount(0);
+  await detail.getByRole("button", { name: "Close dialog" }).click();
+  await expect(
+    workouts.getByText("No strength workouts in this period."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Quadriceps 0", exact: true }),
+  ).toBeVisible();
+});

@@ -158,3 +158,49 @@ def test_unidentified_candidates_and_empty_override():
     ambiguous['exercises'] += [{'category': 'ROW', 'name': 'BARBELL_ROW', 'probability': 100}]
     assert strength.parse_sets([ambiguous])[0]['data']['exercise'] is None
     assert strength.effective_mapping(SQUAT, {SQUAT: {'primary': [], 'secondary': []}}, BUILTIN, BUILTIN)['source'] == 'user'
+
+
+def test_repeated_exercise_reorder_reviews_edits(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([
+        {'exerciseSets': [active(), active(start='second', weight=35000)]},
+        {'exerciseSets': [active(weight=36000), active(start='second', weight=52000)]},
+    ])
+    first = client.post(endpoint + '/import').json()['sets'][0]
+    assert client.put(endpoint + f"/sets/{first['id']}", json={**first['recorded'], 'reps': 8}).status_code == 200
+    refreshed = client.post(endpoint + '/import').json()['sets']
+    assert [item['reps'] for item in refreshed] == [5, 5, 8]
+    assert refreshed[-1]['conflict'] == 'unmatched'
+
+
+def test_timed_sets_use_duration_for_overlap():
+    recorded = {'exercise': 'PLANK:PLANK', 'reps': 0, 'seconds': 15, 'load': 0, 'unit': 'kg'}
+    assert not strength.may_overlap({**recorded, 'seconds': 60}, recorded)
+    assert strength.may_overlap({**recorded, 'seconds': 16}, recorded)
+
+
+def test_keep_and_edit_imported_exercise_outside_catalogue(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([{'exerciseSets': [active(key='NEW_CATEGORY:NEW_LIFT')]}, {'exerciseSets': []}])
+    first = client.post(endpoint + '/import').json()['sets'][0]
+    path = endpoint + f"/sets/{first['id']}"
+    payload = {**first['recorded'], 'reps': 8}
+    assert client.put(path, json=payload).status_code == 200
+    assert client.post(endpoint + '/import').json()['sets'][0]['conflict'] == 'unmatched'
+    assert client.post(path + '/keep').status_code == 200
+    amended = client.put(path, json={**payload, 'reps': 9})
+    assert amended.status_code == 200
+    assert amended.json()['sets'][0]['reps'] == 9
+
+
+def test_activity_strength_classification_uses_current_summary(client):
+    activity()
+    store.put('live', 'detail', '42', {'activity': {'id': '42', 'type': 'cardio_training',
+                                                 'name': 'Older record', 'duration_seconds': 2000}})
+    detail = client.get('/api/activities/42?source=live').json()['activity']
+    assert detail['sport'] == 'strength'
+    assert detail['type'] == 'strength_training'
+    assert detail['duration_seconds'] == 2000
+    assert client.get('/api/strength/workouts/42?source=live').status_code == 200
