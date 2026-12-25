@@ -68,6 +68,24 @@ test("strength heatmap shares counts with keyboard drill-down and workout detail
   ).toBeVisible();
 });
 
+test("exercise progression links use the original workout set number", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  const progression = page.locator("#strength-progression");
+  await progression
+    .getByLabel("Exercise variant")
+    .selectOption("BENCH_PRESS:BARBELL_BENCH_PRESS");
+  await progression
+    .getByRole("region", { name: "Latest included workout" })
+    .getByRole("button", { name: /^Set 3 ·/ })
+    .click();
+  await expect(
+    page.getByRole("dialog").locator(".strength-sets > li").nth(2),
+  ).toBeFocused();
+});
+
 test("strength workout is usable from the activity log on a small screen", async ({
   page,
 }) => {

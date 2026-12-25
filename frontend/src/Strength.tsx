@@ -130,13 +130,13 @@ function Progression({
           <ul className="strength-set-links">
             {all
               .filter(({ workout }) => workout.id === session.id)
-              .map(({ workout, set }, index) => (
+              .map(({ workout, set }) => (
                 <li key={set.id}>
                   <button
                     className="text-button"
                     onClick={() => onOpen(workout.id, set.id)}
                   >
-                    Set {index + 1} ·{" "}
+                    Set {workout.sets.indexOf(set) + 1} ·{" "}
                     {[
                       set.reps === null ? null : `${set.reps} reps`,
                       set.seconds === null ? null : `${fmt(set.seconds)} s`,
