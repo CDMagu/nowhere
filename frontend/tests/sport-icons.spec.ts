@@ -22,7 +22,7 @@ for (const viewport of [
           id: "icon-football",
           sport: "football",
           type: "cardio_training",
-          name: "Classified football icon fixture",
+          name: "Local match icon fixture",
         },
         {
           id: "icon-strength",
@@ -59,7 +59,7 @@ for (const viewport of [
 
     for (const [name, icon] of [
       ["Trail run icon fixture", "footprints"],
-      ["Classified football icon fixture", "soccer-ball"],
+      ["Local match icon fixture", "soccer-ball"],
       ["Strength icon fixture", "dumbbell"],
       ["Generic activity icon fixture", "activity"],
     ]) {
@@ -69,5 +69,10 @@ for (const viewport of [
       await expect(iconElement).toBeVisible();
       await expect(iconElement).toHaveAttribute("aria-hidden", "true");
     }
+    await expect(
+      page
+        .locator("button.activity-name")
+        .filter({ hasText: "Local match icon fixture" }),
+    ).toHaveAccessibleName(/^Football Local match icon fixture/);
   });
 }

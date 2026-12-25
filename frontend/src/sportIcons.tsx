@@ -32,7 +32,23 @@ export function iconForSport(sport: string) {
   }
 }
 
-export function ActivitySportIcon({ sport }: { sport: string }) {
+export function ActivitySportIcon({
+  sport,
+  recordedType,
+}: {
+  sport: string;
+  recordedType: string;
+}) {
   const Icon = iconForSport(sport);
-  return <Icon size={17} aria-hidden="true" />;
+  const locallyClassifiedFootball =
+    sport === "football" &&
+    !["soccer", "football", "soccer_football"].includes(
+      recordedType.toLowerCase(),
+    );
+  return (
+    <>
+      <Icon size={17} aria-hidden="true" />
+      {locallyClassifiedFootball && <span className="sr-only">Football</span>}
+    </>
+  );
 }

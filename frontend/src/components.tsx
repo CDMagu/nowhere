@@ -704,7 +704,7 @@ export function ActivityTable({
                       onClick={() => onSelect(a.id)}
                     >
                       <span className="sport-icon">
-                        <ActivitySportIcon sport={a.sport} />
+                        <ActivitySportIcon sport={a.sport} recordedType={a.type} />
                       </span>
                       <span>
                         <strong>{a.name}</strong>
