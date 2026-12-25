@@ -287,18 +287,27 @@ def overlap_snapshot(rows, edits):
 def may_overlap(local, imported):
     if not local['exercise'] or local['exercise'] != imported['exercise']:
         return False
-    for key, unspecified in (('load_kind', 'unknown'), ('load_basis', 'unspecified')):
-        a, b = local.get(key, unspecified), imported.get(key, unspecified)
-        if a != b and unspecified not in (a, b):
+    kinds = {local.get('load_kind', 'unknown'), imported.get('load_kind', 'unknown')}
+    if len(kinds) > 1 and 'unknown' not in kinds:
+        return False
+    a, b = load_kg(local), load_kg(imported)
+    bases = {local.get('load_basis', 'unspecified'), imported.get('load_basis', 'unspecified')}
+    if bases == {'per_hand', 'total'}:
+        # The standard dumbbell bench press uses two dumbbells. Keep other
+        # variants distinct when their load bases cannot be converted safely.
+        if local['exercise'] != 'BENCH_PRESS:DUMBBELL_BENCH_PRESS' or a is None or b is None:
             return False
+        if local['load_basis'] == 'per_hand':
+            a *= 2
+        else:
+            b *= 2
     # Manual sets often omit duration or weight. Use shared reps or duration as
     # evidence, and compare duration only when reps are unavailable on both sides.
     if local['reps'] and imported['reps']:
         compatible = local['reps'] == imported['reps']
     else:
-        a, b = local['seconds'], imported['seconds']
-        compatible = a is not None and b is not None and abs(a - b) <= 2
-    a, b = load_kg(local), load_kg(imported)
+        local_time, imported_time = local['seconds'], imported['seconds']
+        compatible = local_time is not None and imported_time is not None and abs(local_time - imported_time) <= 2
     return compatible and (a is None or b is None or abs(a - b) <= .25)
 
 
@@ -330,7 +339,16 @@ def workout_sets(imported, edits):
 
 def set_revision(data):
     values = {key: data[key] for key in SetInput.model_fields if key != 'expected_revision'}
-    return sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+    snapshot = [values, data['recorded'], data['edited'], data['conflict']]
+    return sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+
+
+def check_set_revision(imported, edits, set_id, expected):
+    if expected is None:
+        return
+    current = next((item for item in workout_sets(imported, edits) if item['id'] == set_id), None)
+    if current is None or set_revision(current) != expected:
+        raise HTTPException(409, 'This set changed. Reopen the workout to review it.')
 
 
 def present_workout(activity, imported, edits, overrides, garmin, builtin):
@@ -502,11 +520,8 @@ def save_set(ident: str, set_id: str, body: SetInput):
         edits = get_record(db, 'live', 'strength_edits', ident)
         if set_id != 'new' and set_id not in rows and set_id not in edits:
             raise HTTPException(404, 'Strength set no longer exists. Reopen the workout.')
-        if set_id != 'new' and body.expected_revision:
-            edit = edits.get(set_id, {})
-            recorded = rows.get(set_id, {}).get('data', edit.get('base', {}))
-            if body.expected_revision != set_revision({**recorded, **edit.get('changes', {})}):
-                raise HTTPException(409, 'This set changed while you were editing it. Reopen the workout to review it.')
+        if set_id != 'new':
+            check_set_revision(imported, edits, set_id, body.expected_revision)
         data = body.model_dump(exclude={'expected_revision'})
         if body.custom_name:
             data['exercise'] = 'custom:' + body.custom_name.casefold()
@@ -526,24 +541,27 @@ def save_set(ident: str, set_id: str, body: SetInput):
 
 
 @router.delete('/workouts/{ident}/sets/{set_id}')
-def reset_set(ident: str, set_id: str):
+def reset_set(ident: str, set_id: str, expected_revision: str | None = None):
     require_workout('live', ident)
     with store.connect() as db:
         db.execute('BEGIN IMMEDIATE')
         edits = get_record(db, 'live', 'strength_edits', ident)
+        imported = get_record(db, 'live', 'strength_import', ident)
+        check_set_revision(imported, edits, set_id, expected_revision)
         edits.pop(set_id, None)
         change_records(db, 'live', 'strength_edits', ident, edits)
     return get_workout(ident, 'live')
 
 
 @router.post('/workouts/{ident}/sets/{set_id}/keep')
-def keep_set(ident: str, set_id: str):
+def keep_set(ident: str, set_id: str, expected_revision: str | None = None):
     require_workout('live', ident)
     with store.connect() as db:
         db.execute('BEGIN IMMEDIATE')
         edits = get_record(db, 'live', 'strength_edits', ident)
-        rows = get_record(db, 'live', 'strength_import', ident).get('rows', [])
-        known = overlap_snapshot(rows, edits)
+        imported = get_record(db, 'live', 'strength_import', ident)
+        check_set_revision(imported, edits, set_id, expected_revision)
+        known = overlap_snapshot(imported.get('rows', []), edits)
         if set_id not in edits or set_id in known:
             raise HTTPException(409, 'This set no longer needs review.')
         edits[set_id].update(known=known, imported=False)

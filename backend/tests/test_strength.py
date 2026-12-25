@@ -333,3 +333,24 @@ def test_confirmed_different_load_bases_clear_possible_overlap(client, responses
     assert local['conflict'] == 'overlap'
     updated = client.put(endpoint + f"/sets/{imported['id']}", json={**imported['recorded'], 'load_basis': 'total'})
     assert updated.json()['sets'][1]['conflict'] is None
+
+
+def test_bilateral_dumbbell_overlap_compares_total_weight():
+    item = {'exercise': 'BENCH_PRESS:DUMBBELL_BENCH_PRESS', 'reps': 5, 'seconds': None,
+            'load': 10, 'unit': 'kg', 'load_kind': 'added', 'load_basis': 'per_hand'}
+    assert strength.may_overlap(item, {**item, 'load': 20, 'load_basis': 'total'})
+    assert strength.may_overlap({**item, 'load': 20, 'load_basis': 'total'}, item)
+    assert not strength.may_overlap(item, {**item, 'load_basis': 'total'})
+
+
+def test_stale_reset_or_discard_preserves_newer_edit(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.append({'exerciseSets': [active()]})
+    imported = client.post(endpoint + '/import').json()['sets'][0]
+    path = endpoint + f"/sets/{imported['id']}"
+    before = client.put(path, json={**imported['recorded'], 'reps': 8}).json()['sets'][0]
+    after = client.put(path, json={**imported['recorded'], 'reps': 9}).json()['sets'][0]
+    assert client.delete(path, params={'expected_revision': before['revision']}).status_code == 409
+    assert client.get(endpoint + '?source=live').json()['sets'][0]['reps'] == 9
+    assert client.delete(path, params={'expected_revision': after['revision']}).json()['sets'][0]['reps'] == 5

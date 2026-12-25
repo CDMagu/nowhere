@@ -640,7 +640,10 @@ export function StrengthWorkout({
                           className="text-button"
                           disabled={busy}
                           onClick={() =>
-                            void mutate("POST", `/sets/${set.id}/keep`)
+                            void mutate(
+                              "POST",
+                              `/sets/${set.id}/keep?expected_revision=${set.revision}`,
+                            )
                           }
                         >
                           Keep local set
@@ -651,7 +654,10 @@ export function StrengthWorkout({
                           className="text-button"
                           disabled={busy}
                           onClick={() =>
-                            void mutate("DELETE", `/sets/${set.id}`)
+                            void mutate(
+                              "DELETE",
+                              `/sets/${set.id}?expected_revision=${set.revision}`,
+                            )
                           }
                         >
                           {set.origin === "garmin"
