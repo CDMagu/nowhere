@@ -7,7 +7,7 @@ from .races import normalize_prediction
 from .analytics import normalize
 
 def seed(today: date):
-    if store.setting('demo_date') == today.isoformat() and store.setting('demo_version') == 3:
+    if store.setting('demo_date') == today.isoformat() and store.setting('demo_version') == 4:
         return
     rows = []
 
@@ -34,7 +34,7 @@ def seed(today: date):
         name = 'Saturday five-a-side' if football else {0: 'Easy miles', 2: 'Midweek tempo', 4: 'Park loop', 6: 'Sunday long run'}[day.weekday()]
         ident = f'demo-{day.isoformat()}'
         a = normalize({'id': ident, 'name': name, 'type': 'soccer' if football else 'running',
-            'start_time': f'{day.isoformat()}T{18 if football else 7}:30:00', 'distance_meters': round(distance),
+            'start_time': f'{day.isoformat()}T{18 if football else 7:02d}:30:00', 'distance_meters': round(distance),
             'duration_seconds': round(duration), 'avg_hr_bpm': rng.randint(148, 170) if football else rng.randint(128, 158),
             'max_hr_bpm': rng.randint(174, 191), 'calories': round(duration / 60 * 11),
             'elevation_gain_meters': rng.randint(20, 130), 'training_effect': round(rng.uniform(2.2, 4.1), 1),
@@ -53,6 +53,24 @@ def seed(today: date):
             remaining -= length; i += 1
         add('activity', ident, a)
         add('detail', ident, {'activity': a, 'laps': laps, 'zones': None})
+    for week in range(8):
+        day = today - timedelta(days=week * 7 + 1)
+        ident = f'demo-strength-{day.isoformat()}'
+        add('activity', ident, normalize({'id': ident, 'name': 'Full-body strength', 'type': 'strength_training',
+            'start_time': f'{day.isoformat()}T18:30:00', 'duration_seconds': 2700}))
+        rows_for_workout = []
+        for index, (exercise, reps, seconds, load, load_kind, classification) in enumerate([
+            ('SQUAT:BARBELL_BACK_SQUAT', 8, None, 25, 'added', 'warmup'),
+            ('SQUAT:BARBELL_BACK_SQUAT', 5, None, 60 - week * 2.5, 'added', 'working'),
+            ('BENCH_PRESS:BARBELL_BENCH_PRESS', 8, None, 45 - week * 2.5, 'added', 'working'),
+            ('PULL_UP:PULL_UP', 8 - week // 2, None, 0, 'bodyweight', 'unclassified'),
+            ('PLANK:PLANK', None, 60 - week * 5, 0, 'bodyweight', 'working'),
+        ]):
+            data = {'exercise': exercise, 'custom_name': '', 'reps': reps, 'seconds': seconds, 'load': load,
+                    'load_kind': load_kind, 'load_basis': 'total', 'unit': 'kg', 'classification': classification,
+                    'tags': ['barbell'] if load else [], 'excluded': False}
+            rows_for_workout.append({'id': f'{ident}-{index}', 'anchor': None, 'data': data, 'recorded_weight_grams': load * 1000})
+        add('strength_import', ident, {'status': 'imported', 'rows': rows_for_workout})
     add('devices', 'all', [{'device_name': 'Demo Garmin', 'manufacturer': 'Garmin', 'is_primary': True}])
     add('extra', 'get_training_status', {'vo2_max_precise': 49.2, 'training_status': 'PRODUCTIVE', 'acute_load': 415, 'note': 'Illustrative demo values'})
     add('extra', 'get_race_predictions', {'date': today.isoformat(), 'data': {'prediction_date': today.isoformat(), 'predictions': {'5K': {'time': '23:42'}, '10K': {'time': '49:18'}, 'half_marathon': {'time': '1:49:30'}, 'marathon': {'time': '3:58:12'}}}})
@@ -72,4 +90,4 @@ def seed(today: date):
         db.execute("DELETE FROM records WHERE source='demo' AND kind != 'favourite'")
         db.executemany("INSERT INTO records VALUES ('demo', ?, ?, ?)", rows)
         db.executemany('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload',
-                       [('demo_version', json.dumps(3)), ('demo_date', json.dumps(today.isoformat()))])
+                       [('demo_version', json.dumps(4)), ('demo_date', json.dumps(today.isoformat()))])

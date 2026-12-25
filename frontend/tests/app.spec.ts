@@ -26,16 +26,10 @@ test("weekly goal shows remaining distance and uses the profile's current week",
       await route.fulfill({ status: 503, json: { detail: "Refresh failed" } });
       return;
     }
+    const week = { week_distance_km: weeklyDistance, week_distance_date: today };
     const response = await route.fetch();
     const dashboard = await response.json();
-    await route.fulfill({
-      response,
-      json: {
-        ...dashboard,
-        week_distance_km: weeklyDistance,
-        week_distance_date: today,
-      },
-    });
+    await route.fulfill({ response, json: { ...dashboard, ...week } });
   });
 
   const card = page.locator(".goal-card");
@@ -978,13 +972,15 @@ test("imported activity names stay text and selected CSV neutralizes formulas", 
   await page.route("**/api/dashboard?**", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
-    data.activities[0].name = name;
+    data.activities.find(
+      (activity: { sport: string }) => activity.sport === "running",
+    ).name = name;
     await route.fulfill({ response, json: data });
   });
   await page.goto("/");
-  await expect(page.locator(".activity-name").first()).toContainText(
-    "<img src=x",
-  );
+  await expect(
+    page.locator(".activity-name").filter({ hasText: "<img src=x" }),
+  ).toBeVisible();
   expect(await page.evaluate(() => "xss" in window)).toBe(false);
   await page.getByRole("button", { name: "Analysis", exact: true }).click();
   const pending = page.waitForEvent("download");

@@ -4,6 +4,7 @@ export type Tab =
   | "running"
   | "races"
   | "football"
+  | "strength"
   | "recovery"
   | "activities"
   | "analysis"

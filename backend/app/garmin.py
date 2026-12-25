@@ -14,7 +14,7 @@ from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamablehttp_client
 
 ALLOWED = {'get_activities_by_date', 'get_activity', 'get_activity_splits', 'get_activity_hr_in_timezones',
-    'get_devices', 'get_user_profile', 'get_full_name', 'get_stats', 'get_sleep_summary', 'get_hrv_data',
+    'get_activity_exercise_sets', 'get_devices', 'get_user_profile', 'get_full_name', 'get_stats', 'get_sleep_summary', 'get_hrv_data',
     'get_training_readiness', 'get_training_status', 'get_lactate_threshold', 'get_personal_record',
     'get_race_predictions', 'get_body_composition', 'get_respiration_summary', 'get_spo2_data',
     'get_endurance_score', 'get_hill_score', 'get_running_tolerance', 'get_training_load_balance', 'get_heart_rate_zones', 'get_recovery_time_remaining', 'get_fitnessage_data'}
@@ -119,12 +119,18 @@ async def _adapter():
         # Authentication occurs in the dedicated terminal command, never via browser passwords.
         env.pop('GARMIN_EMAIL', None); env.pop('GARMIN_PASSWORD', None)
         transport = stdio_client(StdioServerParameters(command=executable, env=env))
+    call_error = None
     try:
         async with transport as streams:
             async with ClientSession(streams[0], streams[1], read_timeout_seconds=timedelta(seconds=100)) as session:
                 await asyncio.wait_for(session.initialize(), timeout=40)
                 tools = await session.list_tools()
-                yield Adapter(session, {tool.name for tool in tools.tools})
+                try:
+                    yield Adapter(session, {tool.name for tool in tools.tools})
+                except GarminError as exc:
+                    # The SDK's task groups wrap exceptions raised during teardown.
+                    # Keep classified tool errors out of that teardown path.
+                    call_error = exc
     except GarminError:
         raise
     except Exception as exc:
@@ -132,6 +138,8 @@ async def _adapter():
         if error.code == 'upstream':
             error = GarminError('Unable to connect to Garmin MCP. Check the configured server and installation in Settings.', 'connection')
         raise error from exc
+    if call_error is not None:
+        raise call_error
 
 
 @asynccontextmanager

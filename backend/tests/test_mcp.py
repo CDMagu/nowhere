@@ -40,6 +40,11 @@ app = FastMCP('Fixture')
 @app.tool()
 def get_devices() -> str:
     return json.dumps([{{'device_name': 'Fixture watch'}}])
+@app.tool()
+def get_activity_exercise_sets(activity_id: int) -> str:
+    if activity_id == 429:
+        return 'Error retrieving activity exercise sets: 429 Too many requests'
+    return 'No exercise sets found for activity'
 if __name__ == '__main__': app.run(transport='stdio')
 ''')
     script.chmod(0o700)
@@ -63,6 +68,17 @@ if __name__ == '__main__': app.run(transport='stdio')
             assert (await client.call('get_devices'))[0]['device_name'] == 'Fixture watch'
             with pytest.raises(NoData): await client.call('get_sleep_summary', {'date':'2026-10-01'})
     asyncio.run(check())
+
+    async def strength_reply(activity_id):
+        async with adapter() as client:
+            await client.call('get_activity_exercise_sets', {'activity_id': activity_id})
+
+    with pytest.raises(NoData) as caught:
+        asyncio.run(strength_reply(42))
+    assert caught.value.code == 'no_data'
+    with pytest.raises(GarminError) as caught:
+        asyncio.run(strength_reply(429))
+    assert caught.value.code == 'rate_limited'
 
 @pytest.mark.parametrize('text,code', [('Your device does not support this metric.', 'unsupported'), ('Mobile login returned 429 password=secret', 'rate_limited'), ('401 unauthorized token=secret', 'authentication'), ('403 forbidden', 'access_denied'), ('Error retrieving endurance score: NoneType has no attribute get', 'upstream')])
 def test_safe_specific_error_categories(text, code):

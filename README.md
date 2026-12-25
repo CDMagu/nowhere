@@ -15,6 +15,8 @@ The documented installation targets are Windows, macOS and Linux. Local automate
 - Training totals, weekly running goals, previous-period comparisons and session history.
 - Running distance, pace, heart rate, cadence, elevation, power, training load/effect and running dynamics when recorded.
 - Football distance, duration, heart rate, maximum speed, calories and training load. You can classify an activity as football locally.
+- In **Strength**, open a workout to load Garmin sets or use **Import strength history** to fill a date range from synced activities. Correct or add sets locally, and classify or tag them to control inclusion in analysis. From Activities, filter to Strength or reclassify an imported workout locally.
+- Explore a front-and-back muscle heatmap by workout or period, compare against the previous period, and inspect the sets behind each region. Follow progress for each exercise variant through rep-matched loaded lifts, bodyweight reps or timed holds. The offline exercise library is based on the [Garmin exercise catalogue](https://connect.garmin.com/web-data/exercises/Exercises.json). Use **Load Garmin exercise catalogue** for more variants. It fetches public reference data without sending workout details. Your muscle mapping overrides always take precedence.
 - Activity details, lap splits, heart-rate zones and comparisons of up to three sessions.
 - In Activities, select a column heading to sort by date, distance, duration, pace or average heart rate. Select it again to reverse the order. Missing values stay at the bottom.
 - Open **Distance and duration filters** in Activities to set inclusive limits for distance and minutes. Leave either limit blank for an open range. The filters use recorded values and exclude activities missing a measurement you filter on.
@@ -69,6 +71,7 @@ This is an independent project, not an official Garmin product. Garmin access an
 
 ## Understanding the numbers
 
+- Strength heatmap colour represents included set counts, with separate primary and secondary muscle views. A compound set can contribute to several regions. Workouts with missing sets and exercises without a muscle mapping are shown separately. Local edits, tags and mapping overrides are included in the JSON export and database backup.
 - Summary pace uses measured distance and duration; overview pace includes runs only. Summary heart rate is weighted by recorded duration.
 - Analysis means are per-record averages and labelled accordingly. Missing measurements remain blank rather than becoming zero.
 - Weekly charts follow calendar weeks; boundary weeks may be partial. Your running goal uses Monday through today in your chosen timezone. The goal card shows the distance still needed and how many days follow today before the week ends on Sunday.
