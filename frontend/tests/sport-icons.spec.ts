@@ -15,8 +15,8 @@ for (const viewport of [
         {
           id: "icon-run",
           sport: "running",
-          type: "trail_running",
-          name: "Trail run icon fixture",
+          type: "soccer",
+          name: "Local run icon fixture",
         },
         {
           id: "icon-football",
@@ -58,7 +58,7 @@ for (const viewport of [
     await nav.getByRole("button", { name: "Activities", exact: true }).click();
 
     for (const [name, icon] of [
-      ["Trail run icon fixture", "footprints"],
+      ["Local run icon fixture", "footprints"],
       ["Local match icon fixture", "soccer-ball"],
       ["Strength icon fixture", "dumbbell"],
       ["Generic activity icon fixture", "activity"],
@@ -69,6 +69,11 @@ for (const viewport of [
       await expect(iconElement).toBeVisible();
       await expect(iconElement).toHaveAttribute("aria-hidden", "true");
     }
+    await expect(
+      page
+        .locator("button.activity-name")
+        .filter({ hasText: "Local run icon fixture" }),
+    ).toHaveAccessibleName(/^Running Local run icon fixture/);
     await expect(
       page
         .locator("button.activity-name")

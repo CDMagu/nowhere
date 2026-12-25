@@ -19,18 +19,28 @@ export const SoccerBall = createLucideIcon("SoccerBall", [
   ],
 ]);
 
-export function iconForSport(sport: string) {
-  switch (sport) {
-    case "running":
-      return Footprints;
-    case "football":
-      return SoccerBall;
-    case "strength":
-      return Dumbbell;
-    default:
-      return Activity;
-  }
-}
+const sportIcons = new Map([
+  [
+    "running",
+    { icon: Footprints, label: "Running", recorded: /\b(?:run|running)\b/i },
+  ],
+  [
+    "football",
+    {
+      icon: SoccerBall,
+      label: "Football",
+      recorded: /\b(?:football|soccer)\b/i,
+    },
+  ],
+  [
+    "strength",
+    {
+      icon: Dumbbell,
+      label: "Strength",
+      recorded: /\b(?:strength|resistance)\b/i,
+    },
+  ],
+]);
 
 export function ActivitySportIcon({
   sport,
@@ -39,16 +49,15 @@ export function ActivitySportIcon({
   sport: string;
   recordedType: string;
 }) {
-  const Icon = iconForSport(sport);
-  const locallyClassifiedFootball =
-    sport === "football" &&
-    !["soccer", "football", "soccer_football"].includes(
-      recordedType.toLowerCase(),
-    );
+  const presentation = sportIcons.get(sport);
+  const Icon = presentation?.icon ?? Activity;
+  const announceSport =
+    presentation &&
+    !presentation.recorded.test(recordedType.replaceAll("_", " "));
   return (
     <>
       <Icon size={17} aria-hidden="true" />
-      {locallyClassifiedFootball && <span className="sr-only">Football</span>}
+      {announceSport && <span className="sr-only">{presentation.label}</span>}
     </>
   );
 }
