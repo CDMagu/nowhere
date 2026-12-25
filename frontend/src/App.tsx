@@ -8,7 +8,6 @@ import { useReducedMotion } from "./motion";
 import { FIRST_END_DATE, stepPeriod, type PeriodEnd } from "./periodNavigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Activity as ActivityIcon,
   ArrowRight,
   CalendarDays,
   Check,
@@ -53,6 +52,7 @@ import {
 import Settings from "./Settings";
 import Analysis from "./Analysis";
 import ThemeControl from "./ThemeControl";
+import { SoccerBall as ActivityIcon } from "./sportIcons";
 
 const tabs: { id: Tab; label: string; icon: typeof ActivityIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
