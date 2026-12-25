@@ -688,8 +688,9 @@ export function StrengthWorkout({
                     }
                   />
                 )}
-                {mappingSet?.id === set.id && (
+                {mappingSet?.id === set.id && set.exercise && (
                   <MappingEditor
+                    key={set.exercise}
                     set={set}
                     regions={regions}
                     onDone={async () => {

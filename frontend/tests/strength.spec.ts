@@ -275,3 +275,63 @@ test("a failed first-open Garmin import updates the workout and coverage", async
     page.getByText(/0 of 1 workouts have sets.+1 failed/),
   ).toBeVisible();
 });
+
+test("changing an exercise replaces an open muscle mapping draft", async ({
+  page,
+  request,
+}) => {
+  const data: StrengthData = await (
+    await request.get("/api/strength?source=demo")
+  ).json();
+  const workout = data.workouts[0];
+  const [squat, , bench] = workout.sets;
+  await page.route("**/api/strength?source=live", (route) =>
+    route.fulfill({ json: { ...data, workouts: [workout] } }),
+  );
+  await page.route(
+    `**/api/strength/workouts/${workout.id}?source=live`,
+    (route) => route.fulfill({ json: workout }),
+  );
+  await page.route(
+    `**/api/activities/${workout.id}?source=live`,
+    async (route) => {
+      const response = await route.fetch({
+        url: route.request().url().replace("source=live", "source=demo"),
+      });
+      await route.fulfill({ response });
+    },
+  );
+  await page.route("**/api/strength/mapping?exercise=*", (route) =>
+    route.fulfill({ json: { sets: 1, workouts: [] } }),
+  );
+  await page.route(
+    `**/api/strength/workouts/${workout.id}/sets/${squat.id}`,
+    (route) => {
+      Object.assign(squat, {
+        exercise: bench.exercise,
+        label: bench.label,
+        mapping: bench.mapping,
+      });
+      return route.fulfill({ json: workout });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "My Garmin", exact: true }).click();
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  await page.getByRole("button", { name: /Full-body strength/ }).click();
+  const row = page.getByRole("dialog").locator(".strength-sets > li").first();
+  await row.getByRole("button", { name: "Map muscles" }).click();
+  await expect(row.getByLabel("Quadriceps")).toHaveValue("primary");
+  await row.getByRole("button", { name: "Edit set 1", exact: true }).click();
+  await row
+    .getByLabel("Exercise", { exact: true })
+    .fill("Barbell Bench Press · bench press");
+  await row.getByRole("button", { name: "Save set", exact: true }).click();
+  await expect(
+    row.getByRole("heading", {
+      name: "Muscle mapping for Barbell Bench Press",
+    }),
+  ).toBeVisible();
+  await expect(row.getByLabel("Quadriceps")).toHaveValue("");
+  await expect(row.getByLabel("Chest")).toHaveValue("primary");
+});
