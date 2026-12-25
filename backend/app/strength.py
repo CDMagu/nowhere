@@ -210,7 +210,7 @@ def reconcile(previous, incoming):
         # means the anchor may have been reassigned during a reorder.
         previous_exercise = match['data']['exercise'] if match else None
         incoming_exercise = row['data']['exercise']
-        variant_changed = previous_exercise and incoming_exercise and previous_exercise != incoming_exercise
+        variant_changed = previous_exercise != incoming_exercise
         # Multiple changed rows of a repeated exercise could have swapped start
         # times. Preserve exact matches and surface any attached edits for review.
         repeated_changes = (
@@ -272,7 +272,8 @@ def load_kg(data):
 
 
 def overlap_signature(data):
-    return json.dumps([data['exercise'], data['reps'], data['seconds'], load_kg(data)])
+    return json.dumps([data['exercise'], data['reps'], data['seconds'], load_kg(data),
+                       data['load_kind'], data['load_basis']])
 
 
 def imported_set_values(rows, edits):
@@ -286,6 +287,10 @@ def overlap_snapshot(rows, edits):
 def may_overlap(local, imported):
     if not local['exercise'] or local['exercise'] != imported['exercise']:
         return False
+    for key, unspecified in (('load_kind', 'unknown'), ('load_basis', 'unspecified')):
+        a, b = local.get(key, unspecified), imported.get(key, unspecified)
+        if a != b and unspecified not in (a, b):
+            return False
     # Manual sets often omit duration or weight. Use shared reps or duration as
     # evidence, and compare duration only when reps are unavailable on both sides.
     if local['reps'] and imported['reps']:

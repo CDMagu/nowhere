@@ -306,3 +306,30 @@ def test_stale_set_edit_cannot_overwrite_a_refresh_or_another_edit(client, respo
     saved = client.put(path, json={**tagged['recorded'], 'expected_revision': tagged['revision'], 'tags': tagged['tags'],
                                    'reps': 8}).json()['sets'][0]
     assert (saved['load'], saved['reps'], saved['tags']) == (52, 8, ['form'])
+
+
+def test_unidentified_set_correction_does_not_move_to_identified_set(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.extend([
+        {'exerciseSets': [{**active(), 'exercises': []}, active(start='second', key=BENCH)]},
+        {'exerciseSets': [active(key=BENCH, weight=52000)]},
+    ])
+    first = client.post(endpoint + '/import').json()['sets'][0]
+    path = endpoint + f"/sets/{first['id']}"
+    assert client.put(path, json={**first['recorded'], 'exercise': SQUAT, 'reps': 8}).status_code == 200
+    surviving, unmatched = client.post(endpoint + '/import').json()['sets']
+    assert (surviving['exercise'], surviving['reps']) == (BENCH, 5)
+    assert (unmatched['exercise'], unmatched['reps'], unmatched['conflict']) == (SQUAT, 8, 'unmatched')
+
+
+def test_confirmed_different_load_bases_clear_possible_overlap(client, responses):
+    activity()
+    endpoint = '/api/strength/workouts/42'
+    responses.append({'exerciseSets': [active(weight=20000)]})
+    payload = {'exercise': SQUAT, 'reps': 5, 'load': 20, 'load_kind': 'added', 'load_basis': 'per_hand'}
+    assert client.put(endpoint + '/sets/new', json=payload).status_code == 200
+    imported, local = client.post(endpoint + '/import').json()['sets']
+    assert local['conflict'] == 'overlap'
+    updated = client.put(endpoint + f"/sets/{imported['id']}", json={**imported['recorded'], 'load_basis': 'total'})
+    assert updated.json()['sets'][1]['conflict'] is None
