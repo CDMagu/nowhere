@@ -1,3 +1,5 @@
+import { fmt } from "./utils";
+
 export type Classification = "working" | "warmup" | "unclassified";
 export type LoadKind = "unknown" | "bodyweight" | "added" | "assistance";
 export type LoadBasis = "unspecified" | "total" | "per_hand";
@@ -160,3 +162,17 @@ export function kg(set: SetValues) {
 
 export const workoutURL = (id: string) =>
   `/strength/workouts/${encodeURIComponent(id)}`;
+
+export function setText(set: SetValues) {
+  const load =
+    set.load === null || set.load_kind === "bodyweight"
+      ? loadKinds[set.load_kind]
+      : `${set.load} ${set.unit} · ${loadKinds[set.load_kind]} · ${loadBases[set.load_basis]}`;
+  return [
+    set.reps === null ? null : `${set.reps} reps`,
+    set.seconds === null ? null : `${fmt(set.seconds)} s`,
+    load,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

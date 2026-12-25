@@ -88,6 +88,11 @@ function heatColour(value: number, max: number) {
   return `color-mix(in srgb, var(--strength-heat) ${intensity}%, var(--strength-body-base))`;
 }
 
+function formatRegionCount(value: number) {
+  if (value > 0 && value < 0.1) return "<0.1";
+  return fmt(value, Number.isInteger(value) ? 0 : 1);
+}
+
 function RegionList({
   regions,
   counts,
@@ -119,9 +124,7 @@ function RegionList({
             style={{ background: heatColour(counts[key] ?? 0, max) }}
           />
           <span>{name}</span>
-          <strong>
-            {fmt(counts[key] ?? 0, Number.isInteger(counts[key] ?? 0) ? 0 : 1)}
-          </strong>
+          <strong>{formatRegionCount(counts[key] ?? 0)}</strong>
         </button>
       ))}
     </div>

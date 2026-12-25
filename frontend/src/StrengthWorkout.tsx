@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { Source } from "./types";
-import { api, dateLabel, fmt } from "./utils";
+import { api, dateLabel } from "./utils";
 import { StrengthFilters, StrengthHeatmap } from "./StrengthHeatmap";
 import {
   classes,
@@ -8,6 +8,7 @@ import {
   loadBases,
   loadKinds,
   statusLabels,
+  setText,
   workoutURL,
   type Filters,
   type Mapping,
@@ -18,20 +19,6 @@ import {
 const regionsRequest = "/strength/regions";
 type Regions = Record<string, string>;
 type Catalogue = Record<string, { label: string }>;
-
-function setText(set: StrengthSet) {
-  const load =
-    set.load === null || set.load_kind === "bodyweight"
-      ? loadKinds[set.load_kind]
-      : `${set.load} ${set.unit} · ${loadKinds[set.load_kind]} · ${loadBases[set.load_basis]}`;
-  return [
-    set.reps === null ? null : `${set.reps} reps`,
-    set.seconds === null ? null : `${fmt(set.seconds)} s`,
-    load,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 function SetEditor({
   set,

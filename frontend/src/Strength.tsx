@@ -11,6 +11,7 @@ import {
   loadKinds,
   shiftDate,
   statusLabels,
+  setText,
   workoutURL,
   type Filters,
   type SetEntry,
@@ -136,16 +137,7 @@ function Progression({
                     className="text-button"
                     onClick={() => onOpen(workout.id, set.id)}
                   >
-                    Set {workout.sets.indexOf(set) + 1} ·{" "}
-                    {[
-                      set.reps === null ? null : `${set.reps} reps`,
-                      set.seconds === null ? null : `${fmt(set.seconds)} s`,
-                      set.load === null
-                        ? loadKinds[set.load_kind]
-                        : `${set.load} ${set.unit}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    Set {workout.sets.indexOf(set) + 1} · {setText(set)}
                   </button>
                 </li>
               ))}

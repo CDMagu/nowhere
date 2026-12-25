@@ -79,7 +79,7 @@ test("exercise progression links use the original workout set number", async ({
     .selectOption("BENCH_PRESS:BARBELL_BENCH_PRESS");
   await progression
     .getByRole("region", { name: "Latest included workout" })
-    .getByRole("button", { name: /^Set 3 ·/ })
+    .getByRole("button", { name: /^Set 3 ·.*45 kg.*Total load/ })
     .click();
   await expect(
     page.getByRole("dialog").locator(".strength-sets > li").nth(2),
@@ -352,4 +352,27 @@ test("changing an exercise replaces an open muscle mapping draft", async ({
   ).toBeVisible();
   await expect(row.getByLabel("Quadriceps")).toHaveValue("");
   await expect(row.getByLabel("Chest")).toHaveValue("primary");
+});
+
+test("a nonzero weekly muscle rate never displays as zero", async ({
+  page,
+}) => {
+  await page.route("**/api/strength?source=demo", async (route) => {
+    const response = await route.fetch();
+    const data: StrengthData = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...data, workouts: data.workouts.slice(0, 1) },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  await page.getByLabel("Date range").selectOption({ label: "Last year" });
+  const map = page.getByRole("region", { name: "Muscle heatmap" });
+  await map.getByRole("checkbox", { name: "Compare previous period" }).check();
+  await map.getByRole("checkbox", { name: "Sets per week" }).check();
+  const current = map.getByRole("region", { name: "Selected period" });
+  await expect(
+    current.getByRole("button", { name: "Chest <0.1", exact: true }),
+  ).toBeVisible();
 });
