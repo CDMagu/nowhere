@@ -1,0 +1,128 @@
+{
+  "categories": {
+    "SQUAT": {
+      "exercises": {
+        "AIR_SQUAT": {"primaryMuscles": ["QUADS", "GLUTES"], "secondaryMuscles": ["HAMSTRINGS"]},
+        "BARBELL_BACK_SQUAT": {"primaryMuscles": ["QUADS", "GLUTES"], "secondaryMuscles": ["HAMSTRINGS"]},
+        "BARBELL_FRONT_SQUAT": {"primaryMuscles": ["GLUTES", "QUADS"], "secondaryMuscles": ["ABS", "HAMSTRINGS"]},
+        "GOBLET_SQUAT": {"primaryMuscles": ["GLUTES", "QUADS"], "secondaryMuscles": ["ABS", "HAMSTRINGS"]},
+        "BODY_WEIGHT_WALL_SQUAT": {"primaryMuscles": ["QUADS", "GLUTES"], "secondaryMuscles": ["HAMSTRINGS"]}
+      }
+    },
+    "BENCH_PRESS": {
+      "exercises": {
+        "BARBELL_BENCH_PRESS": {"primaryMuscles": ["CHEST"], "secondaryMuscles": ["SHOULDERS", "TRICEPS"]},
+        "DUMBBELL_BENCH_PRESS": {"primaryMuscles": ["CHEST"], "secondaryMuscles": ["SHOULDERS", "TRICEPS"]},
+        "INCLINE_BARBELL_BENCH_PRESS": {"primaryMuscles": ["CHEST"], "secondaryMuscles": ["SHOULDERS", "TRICEPS"]},
+        "INCLINE_DUMBBELL_BENCH_PRESS": {"primaryMuscles": ["CHEST"], "secondaryMuscles": ["SHOULDERS", "TRICEPS"]},
+        "CLOSE_GRIP_BARBELL_BENCH_PRESS": {"primaryMuscles": ["TRICEPS"], "secondaryMuscles": ["CHEST", "SHOULDERS"]}
+      }
+    },
+    "PLANK": {
+      "exercises": {
+        "PLANK": {"primaryMuscles": ["ABS"], "secondaryMuscles": ["SHOULDERS"]},
+        "SIDE_PLANK": {"primaryMuscles": ["OBLIQUES"], "secondaryMuscles": ["ABS", "SHOULDERS"]},
+        "WEIGHTED_PLANK": {"primaryMuscles": ["ABS"], "secondaryMuscles": ["SHOULDERS"]}
+      }
+    },
+    "PULL_UP": {
+      "exercises": {
+        "PULL_UP": {"primaryMuscles": ["LATS", "TRAPS"], "secondaryMuscles": ["BICEPS", "FOREARM", "SHOULDERS"]},
+        "CHIN_UP": {"primaryMuscles": ["BICEPS", "LATS"], "secondaryMuscles": ["TRAPS", "FOREARM", "SHOULDERS"]},
+        "LAT_PULLDOWN": {"primaryMuscles": ["LATS"], "secondaryMuscles": ["BICEPS", "TRAPS", "SHOULDERS"]},
+        "BAND_ASSISTED_PULL_UP": {"primaryMuscles": ["LATS", "TRAPS"], "secondaryMuscles": ["BICEPS", "FOREARM", "SHOULDERS"]}
+      }
+    },
+    "ROW": {
+      "exercises": {
+        "BARBELL_ROW": {"primaryMuscles": ["LATS", "TRAPS"], "secondaryMuscles": ["BICEPS", "LOWER_BACK", "SHOULDERS"]},
+        "DUMBBELL_ROW": {"primaryMuscles": ["LATS", "TRAPS"], "secondaryMuscles": ["BICEPS", "LOWER_BACK", "SHOULDERS"]},
+        "CHEST_SUPPORTED_DUMBBELL_ROW": {"primaryMuscles": ["LATS", "TRAPS"], "secondaryMuscles": ["BICEPS", "LOWER_BACK", "SHOULDERS"]},
+        "INVERTED_ROW": {"primaryMuscles": ["TRAPS", "LATS"], "secondaryMuscles": ["SHOULDERS", "CHEST"]},
+        "FACE_PULL": {"primaryMuscles": ["SHOULDERS", "TRAPS"], "secondaryMuscles": ["BICEPS", "LATS"]},
+        "SEATED_CABLE_ROW": {"primaryMuscles": ["LATS", "TRAPS"], "secondaryMuscles": ["CHEST", "SHOULDERS"]}
+      }
+    },
+    "DEADLIFT": {
+      "exercises": {
+        "BARBELL_DEADLIFT": {"primaryMuscles": ["HAMSTRINGS", "LOWER_BACK"], "secondaryMuscles": ["LATS", "TRAPS", "FOREARM", "QUADS", "GLUTES", "ADDUCTORS"]},
+        "ROMANIAN_DEADLIFT": {"primaryMuscles": ["HAMSTRINGS", "GLUTES"], "secondaryMuscles": ["ADDUCTORS", "FOREARM", "LATS", "LOWER_BACK", "TRAPS", "TRAPS"]},
+        "DUMBBELL_DEADLIFT": {"primaryMuscles": ["HAMSTRINGS", "LOWER_BACK"], "secondaryMuscles": ["LATS", "TRAPS", "FOREARM", "QUADS", "GLUTES", "ADDUCTORS"]},
+        "BARBELL_STRAIGHT_LEG_DEADLIFT": {"primaryMuscles": ["HAMSTRINGS", "LOWER_BACK"], "secondaryMuscles": ["TRAPS", "LATS", "GLUTES", "ADDUCTORS"]}
+      }
+    },
+    "LUNGE": {
+      "exercises": {
+        "BARBELL_LUNGE": {"primaryMuscles": ["QUADS", "GLUTES"], "secondaryMuscles": ["HAMSTRINGS"]},
+        "DUMBBELL_LUNGE": {"primaryMuscles": ["QUADS", "GLUTES"], "secondaryMuscles": ["HAMSTRINGS"]},
+        "BARBELL_REVERSE_LUNGE": {"primaryMuscles": ["QUADS", "GLUTES"], "secondaryMuscles": ["HAMSTRINGS"]},
+        "DUMBBELL_BULGARIAN_SPLIT_SQUAT": {"primaryMuscles": ["QUADS", "GLUTES"], "secondaryMuscles": ["HAMSTRINGS"]}
+      }
+    },
+    "CALF_RAISE": {
+      "exercises": {
+        "CALF_RAISE": {"primaryMuscles": ["CALVES"], "secondaryMuscles": []},
+        "STANDING_BARBELL_CALF_RAISE": {"primaryMuscles": ["CALVES"], "secondaryMuscles": []},
+        "SEATED_CALF_RAISE": {"primaryMuscles": ["CALVES"], "secondaryMuscles": []},
+        "STANDING_DUMBBELL_CALF_RAISE": {"primaryMuscles": ["CALVES"], "secondaryMuscles": []}
+      }
+    },
+    "CURL": {
+      "exercises": {
+        "BARBELL_BICEPS_CURL": {"primaryMuscles": ["BICEPS"], "secondaryMuscles": ["FOREARM"]},
+        "DUMBBELL_BICEPS_CURL": {"primaryMuscles": ["BICEPS"], "secondaryMuscles": ["FOREARM"]},
+        "CABLE_BICEPS_CURL": {"primaryMuscles": ["BICEPS"], "secondaryMuscles": ["FOREARM"]},
+        "CABLE_HAMMER_CURL": {"primaryMuscles": ["BICEPS"], "secondaryMuscles": ["FOREARM"]}
+      }
+    },
+    "SHOULDER_PRESS": {
+      "exercises": {
+        "BARBELL_SHOULDER_PRESS": {"primaryMuscles": ["SHOULDERS"], "secondaryMuscles": ["CHEST", "TRICEPS", "TRAPS"]},
+        "DUMBBELL_SHOULDER_PRESS": {"primaryMuscles": ["SHOULDERS"], "secondaryMuscles": ["CHEST", "TRICEPS", "TRAPS"]},
+        "ARNOLD_PRESS": {"primaryMuscles": ["SHOULDERS"], "secondaryMuscles": ["TRICEPS", "CHEST", "TRAPS"]}
+      }
+    },
+    "LEG_CURL": {
+      "exercises": {
+        "LEG_CURL": {"primaryMuscles": ["HAMSTRINGS"], "secondaryMuscles": []},
+        "SLIDING_LEG_CURL": {"primaryMuscles": ["ABS", "HAMSTRINGS"], "secondaryMuscles": []}
+      }
+    },
+    "HIP_RAISE": {
+      "exercises": {
+        "HIP_RAISE": {"primaryMuscles": ["GLUTES"], "secondaryMuscles": ["HAMSTRINGS", "HIPS"]},
+        "BARBELL_HIP_THRUST_ON_FLOOR": {"primaryMuscles": ["GLUTES"], "secondaryMuscles": ["HAMSTRINGS", "HIPS"]},
+        "BARBELL_HIP_THRUST_WITH_BENCH": {"primaryMuscles": ["GLUTES"], "secondaryMuscles": ["HAMSTRINGS", "HIPS"]},
+        "KETTLEBELL_SWING": {"primaryMuscles": ["GLUTES", "HIPS"], "secondaryMuscles": ["QUADS", "LATS", "ABS", "HAMSTRINGS", "SHOULDERS"]}
+      }
+    },
+    "PUSH_UP": {
+      "exercises": {
+        "PUSH_UP": {"primaryMuscles": ["CHEST"], "secondaryMuscles": ["ABS", "SHOULDERS", "TRICEPS"]},
+        "DIAMOND_PUSH_UP": {"primaryMuscles": ["CHEST", "TRICEPS"], "secondaryMuscles": ["ABS", "SHOULDERS"]},
+        "KNEELING_PUSH_UP": {"primaryMuscles": ["CHEST"], "secondaryMuscles": ["SHOULDERS", "TRICEPS", "ABS"]},
+        "INCLINE_PUSH_UP": {"primaryMuscles": ["CHEST", "SHOULDERS"], "secondaryMuscles": ["ABS", "TRICEPS"]}
+      }
+    },
+    "TRICEPS_EXTENSION": {
+      "exercises": {
+        "BENCH_DIP": {"primaryMuscles": ["TRICEPS"], "secondaryMuscles": ["SHOULDERS"]},
+        "DUMBBELL_KICKBACK": {"primaryMuscles": ["TRICEPS"], "secondaryMuscles": []},
+        "DUMBBELL_LYING_TRICEPS_EXTENSION": {"primaryMuscles": ["TRICEPS"], "secondaryMuscles": []},
+        "OVERHEAD_DUMBBELL_TRICEPS_EXTENSION": {"primaryMuscles": ["TRICEPS"], "secondaryMuscles": []}
+      }
+    },
+    "LATERAL_RAISE": {
+      "exercises": {
+        "DUMBBELL_LATERAL_RAISE": {"primaryMuscles": ["SHOULDERS"], "secondaryMuscles": ["TRAPS"]},
+        "ONE_ARM_CABLE_LATERAL_RAISE": {"primaryMuscles": ["SHOULDERS"], "secondaryMuscles": ["TRAPS"]},
+        "BENT_OVER_LATERAL_RAISE": {"primaryMuscles": ["SHOULDERS"], "secondaryMuscles": ["TRAPS"]}
+      }
+    },
+    "SLED": {
+      "exercises": {
+        "CHEST_PRESS": {"primaryMuscles": ["CHEST", "TRICEPS"], "secondaryMuscles": ["ABS", "SHOULDERS"]}
+      }
+    }
+  }
+}
