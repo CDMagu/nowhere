@@ -21,7 +21,7 @@ for (const viewport of [
         {
           id: "icon-football",
           sport: "football",
-          type: "cardio_training",
+          type: "american_football",
           name: "Local match icon fixture",
         },
         {
@@ -33,7 +33,7 @@ for (const viewport of [
         {
           id: "icon-other",
           sport: "other",
-          type: "cardio_training",
+          type: "running",
           name: "Generic activity icon fixture",
         },
       ].map((activity) => ({
@@ -57,27 +57,23 @@ for (const viewport of [
     ).toBeVisible();
     await nav.getByRole("button", { name: "Activities", exact: true }).click();
 
-    for (const [name, icon] of [
-      ["Local run icon fixture", "footprints"],
-      ["Local match icon fixture", "soccer-ball"],
-      ["Strength icon fixture", "dumbbell"],
-      ["Generic activity icon fixture", "activity"],
+    for (const [name, icon, sport] of [
+      ["Local run icon fixture", "footprints", "Running"],
+      ["Local match icon fixture", "soccer-ball", "Football"],
+      ["Strength icon fixture", "dumbbell", "Strength"],
+      ["Generic activity icon fixture", "activity", "Other"],
     ]) {
-      const iconElement = page
-        .getByRole("button", { name: new RegExp(name) })
-        .locator(`.sport-icon svg.lucide-${icon}`);
+      const activityButton = page
+        .locator("button.activity-name")
+        .filter({ hasText: name });
+      const iconElement = activityButton.locator(
+        `.sport-icon svg.lucide-${icon}`,
+      );
       await expect(iconElement).toBeVisible();
       await expect(iconElement).toHaveAttribute("aria-hidden", "true");
+      await expect(activityButton).toHaveAccessibleName(
+        new RegExp(`^Classified as ${sport} ${name}`),
+      );
     }
-    await expect(
-      page
-        .locator("button.activity-name")
-        .filter({ hasText: "Local run icon fixture" }),
-    ).toHaveAccessibleName(/^Running Local run icon fixture/);
-    await expect(
-      page
-        .locator("button.activity-name")
-        .filter({ hasText: "Local match icon fixture" }),
-    ).toHaveAccessibleName(/^Football Local match icon fixture/);
   });
 }
