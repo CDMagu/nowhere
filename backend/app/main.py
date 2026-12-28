@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool, field_validator
-from . import store, sync, credentials
+from . import store, sync, credentials, strength
 from .races import DISTANCES, prediction_history, capture_prediction
 from uuid import uuid4
 from .analytics import dashboard, normalize
@@ -65,6 +65,7 @@ async def lifespan(app):
 
 app = FastAPI(title='nowhere Garmin Analytics', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(LocalSecurityMiddleware)
+app.include_router(strength.router)
 
 Source = Literal['demo', 'live']
 
@@ -174,7 +175,7 @@ def include_favourites(activities, ids):
 
 
 @app.get('/api/dashboard')
-def get_dashboard(source: Source = 'demo', days: int = Query(28, ge=1, le=3650), sport: Literal['all', 'running', 'football'] = 'all', end: date | None = None, timeframe: Literal['daily', 'biweekly', 'monthly', 'six_months', 'year', 'all'] | None = None):
+def get_dashboard(source: Source = 'demo', days: int = Query(28, ge=1, le=3650), sport: Literal['all', 'running', 'football', 'strength'] = 'all', end: date | None = None, timeframe: Literal['daily', 'biweekly', 'monthly', 'six_months', 'year', 'all'] | None = None):
     current = today()
     end = end or current
     if not date(1970, 1, 1) <= end <= current:
@@ -228,9 +229,11 @@ async def activity(ident: str, source: Source = 'demo', refresh: bool = False):
             raise HTTPException(409, 'Wait for the current Garmin operation before loading splits.')
         try:
             cached = await sync.detail(ident)
+            base = store.get(source, 'activity', ident) or base
         except GarminError as exc:
             raise HTTPException(409 if exc.code == 'busy' else 503, str(exc))
-    cached['activity'] = normalize(cached.get('activity') or base)
+    detail = cached.get('activity') or {}
+    cached['activity'] = normalize({**base, **detail, 'type': base.get('type') or detail.get('type')})
     if source == 'live':
         cached['activity']['sport'] = store.setting('sport_overrides', {}).get(ident, cached['activity']['sport'])
     cached['activity']['favourite'] = store.get(source, 'favourite', ident) is True
@@ -257,7 +260,7 @@ def update_favourite(ident: str, body: FavouriteUpdate, source: Source = 'live')
     return {'favourite': body.favourite}
 
 class SportOverride(BaseModel):
-    sport: Literal['running', 'football', 'other']
+    sport: Literal['running', 'football', 'strength', 'other']
 
 @app.put('/api/activities/{ident}/sport')
 def override_sport(ident: str, body: SportOverride):
@@ -312,7 +315,7 @@ def export(source: Source = 'live', format: Literal['csv', 'json'] = 'csv'):
         payload = {'version': 1, 'source': source, 'profile': store.setting('profile', DEFAULT_PROFILE) if source == 'live' else {**DEFAULT_PROFILE, 'timezone': 'UTC'},
                    'activities': activities, 'health': store.records(source, 'health'), 'devices': store.get(source, 'devices', 'all'), 'extras': store.records(source, 'extra'), 'race_predictions': store.records(source, 'race_prediction'),
                    'official_races': store.records(source, 'official_race'), 'race_goals': store.records(source, 'race_goal'),
-                   'favourite_activity_ids': sorted(ids), 'planned_race': store.get(source, 'planned_race', 'upcoming')}
+                   'strength': strength.export(source), 'favourite_activity_ids': sorted(ids), 'planned_race': store.get(source, 'planned_race', 'upcoming')}
         return Response(json.dumps(payload, indent=2), media_type='application/json', headers={'Content-Disposition': f'attachment; filename="nowhere-{source}.json"'})
     columns = ['id', 'name', 'type', 'sport', 'start_time', 'distance_meters', 'duration_seconds', 'pace_seconds_km', 'avg_hr_bpm', 'max_hr_bpm', 'calories', 'elevation_gain_meters', 'avg_cadence', 'avg_power_watts', 'training_load']
     out = io.StringIO(); writer = csv.DictWriter(out, fieldnames=columns, extrasaction='ignore'); writer.writeheader()

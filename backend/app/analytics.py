@@ -9,6 +9,8 @@ def sport_of(activity):
     key = str(activity.get('type', '')).lower()
     if key in {'soccer', 'football', 'soccer_football'}:
         return 'football'
+    if key in {'strength', 'strength_training', 'resistance_training'}:
+        return 'strength'
     if 'running' in key or key in {'run', 'track_run', 'treadmill_run'}:
         return 'running'
     return 'other'
@@ -81,7 +83,7 @@ def dashboard(activities, health, end: date, days: int, sport='all'):
             d = date.fromisoformat(a['start_time'][:10]); monday = (d - timedelta(days=d.weekday())).isoformat()
         except ValueError:
             continue
-        buckets[monday][a['sport']] += (number(a.get('distance_meters')) or 0) / 1000
+        buckets[monday][a['sport'] if a['sport'] in {'running', 'football'} else 'other'] += (number(a.get('distance_meters')) or 0) / 1000
         buckets[monday]['sessions'] += 1
     health_current = sorted([h for h in health if start.isoformat() <= h['date'] <= end.isoformat()], key=lambda h: h['date'])
     capabilities = [{'key': key, 'label': label, 'unit': unit,
