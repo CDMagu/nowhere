@@ -834,10 +834,6 @@ td small {
   color: var(--muted);
   flex-shrink: 0;
 }
-.sport-icon.football {
-  background: var(--surface);
-  font-size: 0.9375rem;
-}
 .icon-button {
   display: inline-flex;
   align-items: center;

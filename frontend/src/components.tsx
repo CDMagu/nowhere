@@ -1,6 +1,7 @@
 import { StrengthWorkout } from "./StrengthWorkout";
 import type { Filters } from "./strengthData";
 import { MetricInfo } from "./MetricInfo";
+import { ActivitySportIcon } from "./sportIcons";
 import {
   useMeasurements,
   convertedMeasurement,
@@ -707,12 +708,8 @@ export function ActivityTable({
                       className="activity-name"
                       onClick={() => onSelect(a.id)}
                     >
-                      <span className={`sport-icon ${a.sport}`}>
-                        {a.sport === "football" ? (
-                          "⚽"
-                        ) : (
-                          <ActivityIcon size={17} />
-                        )}
+                      <span className="sport-icon">
+                        <ActivitySportIcon sport={a.sport} />
                       </span>
                       <span>
                         <strong>{a.name}</strong>
